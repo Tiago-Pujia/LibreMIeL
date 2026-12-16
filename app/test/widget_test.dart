@@ -277,13 +277,42 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Nuevo archivo en Contenidos'), findsOneWidget);
 
-      // Abrir Ajustes desde Funcionalidades en el sidebar y verificar autostart (sin Apariencia)
+      // Abrir Ajustes desde Funcionalidades en el sidebar y verificar estructura ordenada,
+      // sin sección de Sincronización ni Apariencia, y con Modo sin conexión habilitado por defecto
       await tester.tap(find.text('Ajustes'));
       await tester.pumpAndSettle();
       expect(find.text('Apariencia'), findsNothing);
+      expect(find.text('Sincronización'), findsNothing);
+      expect(find.text('Frecuencia de comprobación (Ciclo 1)'), findsNothing);
+      expect(find.text('Monitorear Evaluaciones abiertas'), findsNothing);
+      expect(find.text('Navegación y lectura'), findsOneWidget);
+      expect(find.text('Notificaciones en foros'), findsOneWidget);
+      expect(find.text('Modo sin conexión y almacenamiento'), findsOneWidget);
+      expect(find.text('Sistema y actualizaciones'), findsOneWidget);
+      expect(find.text('Cuenta y sesión'), findsOneWidget);
       expect(
         find.text('Ejecutar LibreMIeL al iniciar el sistema'),
         findsOneWidget,
+      );
+      // Modo sin conexión activado por defecto muestra las opciones de almacenamiento
+      expect(find.text('Límite de almacenamiento del caché'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Navegación y lectura')).dy,
+        lessThan(tester.getTopLeft(find.text('Notificaciones en foros')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text('Notificaciones en foros')).dy,
+        lessThan(
+          tester.getTopLeft(find.text('Modo sin conexión y almacenamiento')).dy,
+        ),
+      );
+      expect(
+        tester.getTopLeft(find.text('Modo sin conexión y almacenamiento')).dy,
+        lessThan(tester.getTopLeft(find.text('Sistema y actualizaciones')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text('Sistema y actualizaciones')).dy,
+        lessThan(tester.getTopLeft(find.text('Cuenta y sesión')).dy),
       );
 
       await tester.pumpWidget(const SizedBox.shrink());

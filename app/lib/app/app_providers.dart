@@ -125,7 +125,7 @@ class AppSessionState {
     this.serverStatus = MielServerStatus.online,
     this.serverDownSince,
     this.lastOnlineSuccessAt,
-    this.offlineModeEnabled = false,
+    this.offlineModeEnabled = true,
     this.offlineCacheMaxMb = 100,
     this.offlinePrefetchSafeModules = false,
     this.notifyOnMielRecovery = true,
@@ -342,9 +342,12 @@ class AppSessionController extends Notifier<AppSessionState> {
       await widgetService.initialize();
     } catch (_) {}
 
-    final interval = await db.getSyncIntervalMinutes();
+    // Frecuencia de sincronización (15 min) y monitoreo de evaluaciones fijos por defecto
+    const interval = 15;
     final forumMode = await db.getForumSyncMode();
-    final monitorEval = await db.getMonitorEvaluaciones();
+    const monitorEval = true;
+    await db.setSetting(SettingKeys.syncIntervalMinutes, '15');
+    await db.setSetting(SettingKeys.monitorEvaluaciones, 'true');
     final themeRaw = await db.getSetting(SettingKeys.themeMode);
     final autostartSupported = autostart.isSupported;
     final launchAtStartup = autostartSupported
@@ -1068,7 +1071,7 @@ class AppSessionController extends Notifier<AppSessionState> {
       themeMode: preservedTheme,
       launchAtStartup: preservedAutostart,
       autostartSupported: preservedAutostartSupported,
-      offlineModeEnabled: wipeLocalData ? false : preservedOfflineEnabled,
+      offlineModeEnabled: wipeLocalData ? true : preservedOfflineEnabled,
       offlineCacheMaxMb: wipeLocalData ? 100 : preservedOfflineMaxMb,
       offlinePrefetchSafeModules: wipeLocalData
           ? false

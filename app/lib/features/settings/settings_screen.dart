@@ -1395,98 +1395,126 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             letterSpacing: -0.5,
           ),
         ),
-        const SizedBox(height: 18),
-
-        // Inicio con el sistema
-        _SectionHeader(title: 'Inicio del sistema', palette: palette),
-        const SizedBox(height: 8),
-        _MielPanel(
-          palette: palette,
-          child: session.autostartSupported
-              ? SwitchListTile(
-                  secondary: Icon(
-                    Icons.power_settings_new,
-                    color: palette.linkAccent,
-                  ),
-                  title: const Text('Ejecutar LibreMIeL al iniciar el sistema'),
-                  subtitle: Text(
-                    'Inicia la aplicación automáticamente al encender tu equipo para recibir notificaciones en segundo plano.',
-                    style: TextStyle(color: palette.textMuted),
-                  ),
-                  value: session.launchAtStartup,
-                  onChanged: controller.updateLaunchAtStartup,
-                )
-              : ListTile(
-                  leading: Icon(
-                    Icons.power_settings_new,
-                    color: palette.linkAccent,
-                  ),
-                  title: const Text('Inicio automático en segundo plano'),
-                  subtitle: Text(
-                    'En Android, la sincronización periódica se reanuda automáticamente tras reiniciar el dispositivo.',
-                    style: TextStyle(color: palette.textMuted),
-                  ),
-                ),
+        const SizedBox(height: 4),
+        Text(
+          'Preferencias de lectura, notificaciones, modo sin conexión, sistema y cuenta.',
+          style: TextStyle(fontSize: 13, color: palette.textMuted),
         ),
-        if (!kIsWeb && Platform.isAndroid) ...[
-          const SizedBox(height: 8),
-          _AndroidBackgroundHealthSection(palette: palette),
-        ],
+        const SizedBox(height: 22),
 
-        const SizedBox(height: 20),
-
-        // Sincronización
-        _SectionHeader(title: 'Sincronización', palette: palette),
+        // 1. Navegación y lectura
+        _SectionHeader(
+          title: 'Navegación y lectura',
+          icon: Icons.explore_outlined,
+          palette: palette,
+        ),
         const SizedBox(height: 8),
         _MielPanel(
           palette: palette,
           child: Column(
             children: [
-              ListTile(
-                leading: Icon(Icons.schedule, color: palette.linkAccent),
-                title: const Text('Frecuencia de comprobación (Ciclo 1)'),
+              SwitchListTile(
+                secondary: Icon(
+                  Icons.web_asset_outlined,
+                  color: palette.linkAccent,
+                ),
+                value: session.showBrowserNavControls,
+                title: const Text(
+                  'Mostrar botones de navegador en la barra superior',
+                ),
                 subtitle: Text(
-                  'En Android el mínimo del sistema es 15 min para cuidar la batería.',
+                  'Añade controles Atrás (←), Adelante (→) y Recargar (↻) junto al menú principal.',
                   style: TextStyle(color: palette.textMuted),
                 ),
-                trailing: DropdownButton<int>(
-                  value:
-                      const [15, 30, 60].contains(session.syncIntervalMinutes)
-                      ? session.syncIntervalMinutes
-                      : 15,
-                  dropdownColor: palette.dropdownBackground,
-                  items: const [
-                    DropdownMenuItem(value: 15, child: Text('Cada 15 min')),
-                    DropdownMenuItem(value: 30, child: Text('Cada 30 min')),
-                    DropdownMenuItem(value: 60, child: Text('Cada 60 min')),
+                onChanged: controller.updateShowBrowserNavControls,
+              ),
+              Divider(height: 1, color: palette.divider),
+              ListTile(
+                leading: Icon(
+                  Icons.zoom_in_outlined,
+                  color: palette.linkAccent,
+                ),
+                title: const Text('Zoom de lectura e interfaz'),
+                subtitle: Text(
+                  'Ajusta la escala entre 80% y 150% (Ctrl + Rueda o Ctrl + +/-/0).',
+                  style: TextStyle(color: palette.textMuted),
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.remove, size: 18),
+                      splashRadius: 18,
+                      tooltip: 'Reducir zoom',
+                      onPressed: session.uiZoomScale > 0.81
+                          ? () => controller.stepUiZoomScale(-0.1)
+                          : null,
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.buttonSecondaryBackground,
+                        borderRadius: BorderRadius.circular(3),
+                        border: Border.all(color: palette.cardBorder),
+                      ),
+                      child: Text(
+                        '${(session.uiZoomScale * 100).round()}%',
+                        style: TextStyle(
+                          color: palette.textPrimary,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.add, size: 18),
+                      splashRadius: 18,
+                      tooltip: 'Aumentar zoom',
+                      onPressed: session.uiZoomScale < 1.49
+                          ? () => controller.stepUiZoomScale(0.1)
+                          : null,
+                    ),
+                    if ((session.uiZoomScale - 1.0).abs() > 0.01)
+                      TextButton(
+                        onPressed: () => controller.resetUiZoomScale(),
+                        child: Text(
+                          'Restablecer',
+                          style: TextStyle(
+                            color: palette.linkAccent,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
                   ],
-                  onChanged: (v) {
-                    if (v != null) controller.updateSyncInterval(v);
-                  },
                 ),
               ),
               Divider(height: 1, color: palette.divider),
-              SwitchListTile(
-                secondary: Icon(
-                  Icons.assignment_turned_in,
+              ListTile(
+                leading: Icon(
+                  Icons.keyboard_outlined,
                   color: palette.linkAccent,
                 ),
-                title: const Text('Monitorear Evaluaciones abiertas'),
+                title: const Text('Atajos de teclado y ratón'),
                 subtitle: Text(
-                  'Revisa periódicamente la sección Evaluación en materias que la habilitan.',
-                  style: TextStyle(color: palette.textMuted),
+                  'Mouse 4/5 (Atrás/Adelante) • F5 / Ctrl+R (Recargar) • Ctrl+Shift+R (Forzar red) • Ctrl+F (Buscar) • Ctrl+Rueda (Zoom)',
+                  style: TextStyle(color: palette.textMuted, fontSize: 12),
                 ),
-                value: session.monitorEvaluaciones,
-                onChanged: controller.updateMonitorEvaluaciones,
               ),
             ],
           ),
         ),
 
-        const SizedBox(height: 20),
+        const SizedBox(height: 22),
 
-        // Comportamiento en Foros
-        _SectionHeader(title: 'Comportamiento en Foros', palette: palette),
+        // 2. Notificaciones en foros
+        _SectionHeader(
+          title: 'Notificaciones en foros',
+          icon: Icons.forum_outlined,
+          palette: palette,
+        ),
         const SizedBox(height: 8),
         _MielPanel(
           palette: palette,
@@ -1533,15 +1561,145 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ),
 
-        const SizedBox(height: 20),
+        const SizedBox(height: 22),
 
-        // Actualizaciones
-        _SectionHeader(title: 'Actualizaciones', palette: palette),
+        // 3. Modo sin conexión y almacenamiento
+        _SectionHeader(
+          title: 'Modo sin conexión y almacenamiento',
+          icon: Icons.cloud_off_rounded,
+          palette: palette,
+        ),
         const SizedBox(height: 8),
         _MielPanel(
           palette: palette,
           child: Column(
             children: [
+              SwitchListTile(
+                secondary: Icon(
+                  Icons.cloud_off_rounded,
+                  color: palette.linkAccent,
+                ),
+                title: const Text('Modo sin conexión'),
+                subtitle: Text(
+                  'Guarda copias locales de las secciones que consultás para seguir usándolas si MIeL se cae o no tenés internet.',
+                  style: TextStyle(color: palette.textMuted),
+                ),
+                value: session.offlineModeEnabled,
+                onChanged: controller.updateOfflineModeEnabled,
+              ),
+              Divider(height: 1, color: palette.divider),
+              SwitchListTile(
+                secondary: Icon(
+                  Icons.cloud_done_outlined,
+                  color: palette.linkAccent,
+                ),
+                title: const Text('Avisar cuando MIeL vuelva a estar en línea'),
+                subtitle: Text(
+                  'Envía una notificación nativa al restablecerse los servidores de MIeL tras una caída.',
+                  style: TextStyle(color: palette.textMuted),
+                ),
+                value: session.notifyOnMielRecovery,
+                onChanged: controller.updateNotifyOnMielRecovery,
+              ),
+              if (session.offlineModeEnabled) ...[
+                Divider(height: 1, color: palette.divider),
+                SwitchListTile(
+                  secondary: Icon(
+                    Icons.download_for_offline_outlined,
+                    color: palette.linkAccent,
+                  ),
+                  title: const Text('Precarga segura de solo lectura'),
+                  subtitle: Text(
+                    'Precarga comisiones y listados seguros en cada sincronización sin alterar badges ni efectos colaterales de MIeL.',
+                    style: TextStyle(color: palette.textMuted),
+                  ),
+                  value: session.offlinePrefetchSafeModules,
+                  onChanged: controller.updateOfflinePrefetchSafeModules,
+                ),
+                Divider(height: 1, color: palette.divider),
+                ListTile(
+                  leading: Icon(
+                    Icons.storage_outlined,
+                    color: palette.linkAccent,
+                  ),
+                  title: const Text('Límite de almacenamiento del caché'),
+                  subtitle: Text(
+                    'Purga automáticamente las páginas e imágenes menos consultadas al superar la cuota.',
+                    style: TextStyle(color: palette.textMuted),
+                  ),
+                  trailing: DropdownButton<int>(
+                    value:
+                        const [
+                          50,
+                          100,
+                          250,
+                          500,
+                        ].contains(session.offlineCacheMaxMb)
+                        ? session.offlineCacheMaxMb
+                        : 100,
+                    dropdownColor: palette.dropdownBackground,
+                    items: const [
+                      DropdownMenuItem(value: 50, child: Text('50 MB')),
+                      DropdownMenuItem(value: 100, child: Text('100 MB')),
+                      DropdownMenuItem(value: 250, child: Text('250 MB')),
+                      DropdownMenuItem(value: 500, child: Text('500 MB')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) controller.updateOfflineCacheMaxMb(v);
+                    },
+                  ),
+                ),
+                Divider(height: 1, color: palette.divider),
+                _OfflineCacheStatsTile(
+                  palette: palette,
+                  controller: controller,
+                ),
+              ],
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 22),
+
+        // 4. Sistema y actualizaciones
+        _SectionHeader(
+          title: 'Sistema y actualizaciones',
+          icon: Icons.tune_outlined,
+          palette: palette,
+        ),
+        const SizedBox(height: 8),
+        _MielPanel(
+          palette: palette,
+          child: Column(
+            children: [
+              session.autostartSupported
+                  ? SwitchListTile(
+                      secondary: Icon(
+                        Icons.power_settings_new,
+                        color: palette.linkAccent,
+                      ),
+                      title: const Text(
+                        'Ejecutar LibreMIeL al iniciar el sistema',
+                      ),
+                      subtitle: Text(
+                        'Inicia la aplicación minimizada en bandeja al encender tu equipo para recibir novedades cada 15 min.',
+                        style: TextStyle(color: palette.textMuted),
+                      ),
+                      value: session.launchAtStartup,
+                      onChanged: controller.updateLaunchAtStartup,
+                    )
+                  : ListTile(
+                      leading: Icon(
+                        Icons.power_settings_new,
+                        color: palette.linkAccent,
+                      ),
+                      title: const Text('Inicio automático en segundo plano'),
+                      subtitle: Text(
+                        'En Android, la sincronización periódica (cada 15 min) se reanuda automáticamente tras reiniciar el dispositivo.',
+                        style: TextStyle(color: palette.textMuted),
+                      ),
+                    ),
+              Divider(height: 1, color: palette.divider),
               ListTile(
                 leading: Icon(
                   Icons.system_update_alt,
@@ -1642,209 +1800,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ],
           ),
         ),
+        if (!kIsWeb && Platform.isAndroid) ...[
+          const SizedBox(height: 10),
+          _AndroidBackgroundHealthSection(palette: palette),
+        ],
 
-        const SizedBox(height: 20),
+        const SizedBox(height: 22),
 
-        // Modo sin conexión
+        // 5. Cuenta y sesión
         _SectionHeader(
-          title: 'Modo sin conexión y contingencia',
+          title: 'Cuenta y sesión',
+          icon: Icons.manage_accounts_outlined,
           palette: palette,
         ),
-        const SizedBox(height: 8),
-        _MielPanel(
-          palette: palette,
-          child: Column(
-            children: [
-              SwitchListTile(
-                secondary: Icon(
-                  Icons.cloud_off_rounded,
-                  color: palette.linkAccent,
-                ),
-                title: const Text('Modo sin conexión'),
-                subtitle: Text(
-                  'Guarda copias locales de las secciones que consultás para seguir usándolas si MIeL se cae o no tenés internet.',
-                  style: TextStyle(color: palette.textMuted),
-                ),
-                value: session.offlineModeEnabled,
-                onChanged: controller.updateOfflineModeEnabled,
-              ),
-              Divider(height: 1, color: palette.divider),
-              SwitchListTile(
-                secondary: Icon(
-                  Icons.cloud_done_outlined,
-                  color: palette.linkAccent,
-                ),
-                title: const Text('Avisar cuando MIeL vuelva a estar en línea'),
-                subtitle: Text(
-                  'Envía una notificación nativa al restablecerse los servidores de MIeL tras una caída.',
-                  style: TextStyle(color: palette.textMuted),
-                ),
-                value: session.notifyOnMielRecovery,
-                onChanged: controller.updateNotifyOnMielRecovery,
-              ),
-              if (session.offlineModeEnabled) ...[
-                Divider(height: 1, color: palette.divider),
-                SwitchListTile(
-                  secondary: Icon(
-                    Icons.download_for_offline_outlined,
-                    color: palette.linkAccent,
-                  ),
-                  title: const Text('Precarga segura de solo lectura'),
-                  subtitle: Text(
-                    'Precarga comisiones y listados seguros en cada sincronización sin alterar badges ni efectos colaterales de MIeL.',
-                    style: TextStyle(color: palette.textMuted),
-                  ),
-                  value: session.offlinePrefetchSafeModules,
-                  onChanged: controller.updateOfflinePrefetchSafeModules,
-                ),
-                Divider(height: 1, color: palette.divider),
-                ListTile(
-                  leading: Icon(
-                    Icons.storage_outlined,
-                    color: palette.linkAccent,
-                  ),
-                  title: const Text('Límite de almacenamiento del caché'),
-                  subtitle: Text(
-                    'Purga automáticamente las páginas e imágenes menos consultadas al superar la cuota.',
-                    style: TextStyle(color: palette.textMuted),
-                  ),
-                  trailing: DropdownButton<int>(
-                    value:
-                        const [
-                          50,
-                          100,
-                          250,
-                          500,
-                        ].contains(session.offlineCacheMaxMb)
-                        ? session.offlineCacheMaxMb
-                        : 100,
-                    dropdownColor: palette.dropdownBackground,
-                    items: const [
-                      DropdownMenuItem(value: 50, child: Text('50 MB')),
-                      DropdownMenuItem(value: 100, child: Text('100 MB')),
-                      DropdownMenuItem(value: 250, child: Text('250 MB')),
-                      DropdownMenuItem(value: 500, child: Text('500 MB')),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) controller.updateOfflineCacheMaxMb(v);
-                    },
-                  ),
-                ),
-                Divider(height: 1, color: palette.divider),
-                _OfflineCacheStatsTile(
-                  palette: palette,
-                  controller: controller,
-                ),
-              ],
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 20),
-
-        // Navegación y lectura
-        _SectionHeader(title: 'Navegación y lectura', palette: palette),
-        const SizedBox(height: 8),
-        _MielPanel(
-          palette: palette,
-          child: Column(
-            children: [
-              SwitchListTile(
-                value: session.showBrowserNavControls,
-                activeThumbColor: palette.linkAccent,
-                title: const Text(
-                  'Mostrar botones de navegador en la barra superior',
-                ),
-                subtitle: Text(
-                  'Añade controles Atrás (←), Adelante (→) y Recargar (↻) junto al menú principal.',
-                  style: TextStyle(color: palette.textMuted),
-                ),
-                onChanged: (val) =>
-                    controller.updateShowBrowserNavControls(val),
-              ),
-              Divider(height: 1, color: palette.divider),
-              ListTile(
-                leading: Icon(
-                  Icons.zoom_in_outlined,
-                  color: palette.linkAccent,
-                ),
-                title: const Text('Zoom de lectura e interfaz'),
-                subtitle: Text(
-                  'Ajusta la escala entre 80% y 150% (Ctrl + Rueda o Ctrl + +/-/0).',
-                  style: TextStyle(color: palette.textMuted),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.remove, size: 18),
-                      splashRadius: 18,
-                      tooltip: 'Reducir zoom',
-                      onPressed: session.uiZoomScale > 0.81
-                          ? () => controller.stepUiZoomScale(-0.1)
-                          : null,
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: palette.buttonSecondaryBackground,
-                        borderRadius: BorderRadius.circular(3),
-                        border: Border.all(color: palette.cardBorder),
-                      ),
-                      child: Text(
-                        '${(session.uiZoomScale * 100).round()}%',
-                        style: TextStyle(
-                          color: palette.textPrimary,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.add, size: 18),
-                      splashRadius: 18,
-                      tooltip: 'Aumentar zoom',
-                      onPressed: session.uiZoomScale < 1.49
-                          ? () => controller.stepUiZoomScale(0.1)
-                          : null,
-                    ),
-                    if ((session.uiZoomScale - 1.0).abs() > 0.01)
-                      TextButton(
-                        onPressed: () => controller.resetUiZoomScale(),
-                        child: Text(
-                          'Restablecer',
-                          style: TextStyle(
-                            color: palette.linkAccent,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Divider(height: 1, color: palette.divider),
-              ListTile(
-                leading: Icon(
-                  Icons.keyboard_outlined,
-                  color: palette.linkAccent,
-                ),
-                title: const Text('Atajos de teclado y ratón'),
-                subtitle: Text(
-                  'Mouse 4/5 (Atrás/Adelante) • F5 / Ctrl+R (Recargar) • Ctrl+Shift+R (Forzar red) • Ctrl+F (Buscar) • Ctrl+Wheel (Zoom)',
-                  style: TextStyle(color: palette.textMuted, fontSize: 12),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 20),
-
-        // Cuenta y Datos Locales
-        _SectionHeader(title: 'Cuenta y Datos Locales', palette: palette),
         const SizedBox(height: 8),
         _MielPanel(
           palette: palette,
@@ -1865,7 +1833,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 leading: Icon(Icons.sync, color: palette.linkAccent),
                 title: const Text('Forzar sincronización completa ahora'),
                 subtitle: Text(
-                  'Ejecuta Ciclo 1 (panel) y Ciclo 2 (Portafolio/Evaluación).',
+                  'Actualiza materias, mensajes, foros, portafolio y evaluaciones en este momento.',
                   style: TextStyle(color: palette.textMuted),
                 ),
                 onTap: session.isSyncing
@@ -2048,20 +2016,29 @@ InputDecoration _mielInputDecoration(MielPalette palette, {String? hintText}) {
 }
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, required this.palette});
+  const _SectionHeader({required this.title, required this.palette, this.icon});
 
   final String title;
   final MielPalette palette;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      title,
-      style: TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w500,
-        color: palette.linkAccent,
-      ),
+    return Row(
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 18, color: palette.linkAccent),
+          const SizedBox(width: 8),
+        ],
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 15.5,
+            fontWeight: FontWeight.w600,
+            color: palette.linkAccent,
+          ),
+        ),
+      ],
     );
   }
 }

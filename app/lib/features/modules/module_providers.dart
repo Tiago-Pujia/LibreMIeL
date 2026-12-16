@@ -193,20 +193,23 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
         cacheKey != null &&
         html.isNotEmpty &&
         !isLikelyLoginRedirectHtml(html)) {
-      final db = ref.read(databaseProvider);
-      unawaited(() async {
-        final mediaBytes = await ref
-            .read(offlineMediaServiceProvider)
-            .getTotalCachedMediaBytes();
-        await db.putOfflinePage(
-          cacheKey: cacheKey,
-          idComision: idComision,
-          module: module,
-          htmlContent: html,
-          maxCacheMb: maxCacheMb,
-          reservedBytes: mediaBytes,
-        );
-      }());
+      try {
+        final db = ref.read(databaseProvider);
+        final mediaService = ref.read(offlineMediaServiceProvider);
+        unawaited(() async {
+          try {
+            final mediaBytes = await mediaService.getTotalCachedMediaBytes();
+            await db.putOfflinePage(
+              cacheKey: cacheKey,
+              idComision: idComision,
+              module: module,
+              htmlContent: html,
+              maxCacheMb: maxCacheMb,
+              reservedBytes: mediaBytes,
+            );
+          } catch (_) {}
+        }());
+      } catch (_) {}
     }
 
     return InteractiveHtmlFetchResult(html: html, fromCache: false);

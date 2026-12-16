@@ -931,7 +931,8 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<bool> getOfflineModeEnabled() async {
-    return (await getSetting(SettingKeys.offlineModeEnabled)) == 'true';
+    final raw = await getSetting(SettingKeys.offlineModeEnabled);
+    return raw != 'false';
   }
 
   Future<bool> getOfflinePrefetchSafeModules() async {
