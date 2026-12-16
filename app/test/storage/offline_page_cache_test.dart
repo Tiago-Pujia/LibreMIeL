@@ -201,17 +201,17 @@ void main() {
     test(
       'Offline settings getters return correct defaults and configured values',
       () async {
-        // Valores por defecto
-        expect(await db.getOfflineModeEnabled(), isFalse);
+        // Valores por defecto (Modo sin conexión habilitado por defecto)
+        expect(await db.getOfflineModeEnabled(), isTrue);
         expect(await db.getOfflinePrefetchSafeModules(), isFalse);
         expect(await db.getOfflineCacheMaxMb(), 100);
 
         // Seteo de valores
-        await db.setSetting(SettingKeys.offlineModeEnabled, 'true');
+        await db.setSetting(SettingKeys.offlineModeEnabled, 'false');
         await db.setSetting(SettingKeys.offlinePrefetchSafeModules, 'true');
         await db.setSetting(SettingKeys.offlineCacheMaxMb, '250');
 
-        expect(await db.getOfflineModeEnabled(), isTrue);
+        expect(await db.getOfflineModeEnabled(), isFalse);
         expect(await db.getOfflinePrefetchSafeModules(), isTrue);
         expect(await db.getOfflineCacheMaxMb(), 250);
       },

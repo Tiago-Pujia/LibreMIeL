@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/miel_models.dart';
+import '../parsers/text_normalizer.dart';
 import '../storage/app_database.dart';
 
 /// Paleta cromática fiel a MIeL UNLaM (modo claro y modo oscuro).
@@ -505,19 +506,24 @@ extension SubjectMielUiExt on Subject {
     }
   }
 
+  /// Título limpio de la materia en formato título (normalizando MAYÚSCULAS sostenidas).
+  String get displayName => formatSubjectTitle(name);
+
   /// Formato exacto de MIeL: `3622 - Com: 12-6300 - Alumno/a` (omitiendo segmentos vacíos).
   String get formattedSubtitle {
     final parts = <String>[
-      if (subjectCode.isNotEmpty) subjectCode,
-      if (commissionCode.isNotEmpty) 'Com: $commissionCode',
-      if (roleLabel.isNotEmpty) roleLabel,
+      if (subjectCode.trim().isNotEmpty) subjectCode.trim(),
+      if (commissionCode.trim().isNotEmpty) 'Com: ${commissionCode.trim()}',
+      if (roleLabel.trim().isNotEmpty) roleLabel.trim(),
     ];
     return parts.join(' - ');
   }
 
   /// Etiqueta usada en el dropdown de materia del encabezado de módulos: `Materia (12-6300)`.
   String get breadcrumbLabel {
-    if (commissionCode.isEmpty) return name;
-    return '$name ($commissionCode)';
+    final cleanName = displayName;
+    final cleanCom = commissionCode.trim();
+    if (cleanCom.isEmpty) return cleanName;
+    return '$cleanName ($cleanCom)';
   }
 }

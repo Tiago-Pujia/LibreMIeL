@@ -20,12 +20,14 @@ class SyncEngine {
     required this._client,
     required AppDatabase database,
     NowProvider? nowProvider,
+    this.onHtmlCached,
   }) : _db = database,
        _now = nowProvider ?? DateTime.now;
 
   final MielApiClient _client;
   final AppDatabase _db;
   final NowProvider _now;
+  final void Function(String cacheKey, String html)? onHtmlCached;
 
   static const String _modContenidos = 'contenidos';
   static const String _modPortafolio = 'portafolio';
@@ -53,6 +55,7 @@ class SyncEngine {
         isLikelyMielMaintenanceHtml(html)) {
       return;
     }
+    onHtmlCached?.call(cacheKey, html);
     try {
       await _db.putOfflinePage(
         cacheKey: cacheKey,
@@ -66,6 +69,21 @@ class SyncEngine {
 
   /// Ciclo 1 (frecuente): 1 `GET /principal/interno/` + módulos con badge > 0.
   Future<SyncRunSummary> runCycle1({
+    required CredentialsLoader loadCredentials,
+    bool ignoreAuthPause = false,
+    bool Function()? isCancelled,
+  }) {
+    return runWithMielRequestPriority(
+      MielRequestPriority.low,
+      () => _runCycle1Impl(
+        loadCredentials: loadCredentials,
+        ignoreAuthPause: ignoreAuthPause,
+        isCancelled: isCancelled,
+      ),
+    );
+  }
+
+  Future<SyncRunSummary> _runCycle1Impl({
     required CredentialsLoader loadCredentials,
     bool ignoreAuthPause = false,
     bool Function()? isCancelled,
@@ -340,6 +358,21 @@ class SyncEngine {
   /// Ciclo 2 (secundario, cada 30–60 min): módulos sin badge en `/principal/interno/`
   /// (Portafolio y, opcionalmente, Evaluaciones).
   Future<SyncRunSummary> runCycle2({
+    required CredentialsLoader loadCredentials,
+    bool ignoreAuthPause = false,
+    bool Function()? isCancelled,
+  }) {
+    return runWithMielRequestPriority(
+      MielRequestPriority.low,
+      () => _runCycle2Impl(
+        loadCredentials: loadCredentials,
+        ignoreAuthPause: ignoreAuthPause,
+        isCancelled: isCancelled,
+      ),
+    );
+  }
+
+  Future<SyncRunSummary> _runCycle2Impl({
     required CredentialsLoader loadCredentials,
     bool ignoreAuthPause = false,
     bool Function()? isCancelled,

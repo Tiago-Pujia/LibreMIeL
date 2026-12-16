@@ -822,14 +822,19 @@ void main() {
     );
 
     test('bfcache en RAM: markBfCacheRestoreKeys reutiliza HTML sin llamadas de red', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+
       final container = ProviderContainer(
         overrides: [
+          databaseProvider.overrideWithValue(db),
           appSessionProvider.overrideWith(
             () => _TestSessionController(
               const AppSessionState(
                 isChecking: false,
                 isAuthenticated: true,
                 studentName: 'ESTUDIANTE, DEMO',
+                offlineModeEnabled: false,
               ),
             ),
           ),

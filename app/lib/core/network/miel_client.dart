@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -14,8 +17,40 @@ import '../parsers/text_normalizer.dart';
 import 'miel_server_status_classifier.dart';
 import 'miel_upload_helpers.dart';
 
-export '../parsers/text_normalizer.dart' show kMielBaseUrl;
+export '../parsers/text_normalizer.dart'
+    show
+        kMielBaseUrl,
+        kMielHistoricoBaseUrl,
+        normalizeMielBaseUrl,
+        extractHistoricoTermIdFromUrl;
 export 'miel_upload_helpers.dart';
+
+/// Prioridad en la cola secuencial de peticiones hacia MIeL.
+///
+/// Mantiene el acceso estrictamente secuencial (respetando la carga de los
+/// servidores de UNLaM), pero permite que la navegación interactiva y escrituras
+/// del usuario (`high`) se ejecuten antes que avatares/imágenes (`normal`) y
+/// sincronizaciones o precargas en segundo plano (`low`).
+enum MielRequestPriority { high, normal, low }
+
+const Object _mielRequestPriorityZoneKey = #libremiel_miel_request_priority;
+
+/// Ejecuta [action] etiquetando las peticiones HTTP a MIeL con [priority].
+Future<T> runWithMielRequestPriority<T>(
+  MielRequestPriority priority,
+  Future<T> Function() action,
+) {
+  return runZoned(
+    action,
+    zoneValues: <Object?, Object?>{_mielRequestPriorityZoneKey: priority},
+  );
+}
+
+MielRequestPriority _currentZoneRequestPriority(MielRequestPriority fallback) {
+  final value = Zone.current[_mielRequestPriorityZoneKey];
+  if (value is MielRequestPriority) return value;
+  return fallback;
+}
 
 /// Excepción lanzada cuando MIeL devuelve la pantalla de login por sesión vencida
 /// durante una operación interactiva o de escritura.
@@ -237,39 +272,110 @@ abstract class MielWriter {
   });
 }
 
+/// Métrica de latencia de una petición HTTP hacia MIeL para diagnóstico y monitoreo.
+class MielHttpRequestMetric {
+  const MielHttpRequestMetric({
+    required this.timestamp,
+    required this.path,
+    required this.priority,
+    required this.attempt,
+    required this.elapsedMs,
+    this.statusCode,
+    this.errorType,
+  });
+
+  final DateTime timestamp;
+  final String path;
+  final MielRequestPriority priority;
+  final int attempt;
+  final int elapsedMs;
+  final int? statusCode;
+  final String? errorType;
+
+  @override
+  String toString() {
+    final outcome = statusCode != null
+        ? 'HTTP $statusCode'
+        : 'ERR(${errorType ?? 'unknown'})';
+    return '[MielHTTP] ${priority.name} #$attempt $path -> $outcome (${elapsedMs}ms)';
+  }
+}
+
 /// Cliente HTTP nativo de LibreMIeL basado en `Dio` + `CookieJar`.
 ///
-/// - Mantiene `PHPSESSID` y `SESSID` (afinidad de nodo).
-/// - Ejecuta peticiones de forma secuencial para no sobrecargar los servidores de UNLaM.
-/// - Aplica backoff exponencial únicamente en errores transitorios (`5xx` / timeout).
+/// - Mantiene `PHPSESSID` y `SESSID` (afinidad de nodo) reutilizando sockets keep-alive.
+/// - Ejecuta peticiones de forma secuencial priorizada para no sobrecargar los servidores de UNLaM.
+/// - Aplica `connectTimeout` ágil (4 s) y reintentos rápidos ante paquetes SYN descartados o
+///   sockets keep-alive expirados en el servidor de MIeL.
 class DioMielClient implements MielInteractiveReader, MielWriter {
   DioMielClient({
     required this._cookieJar,
     Dio? dio,
-    this.maxRetries = 2,
-    this.initialBackoff = const Duration(milliseconds: 600),
-  }) : _dio =
+    String? baseUrl,
+    this.maxRetries = 3,
+    this.initialBackoff = const Duration(milliseconds: 200),
+  }) : baseUrl = normalizeMielBaseUrl(
+         baseUrl ??
+             (dio != null && dio.options.baseUrl.trim().isNotEmpty
+                 ? dio.options.baseUrl
+                 : kMielBaseUrl),
+       ),
+       _dio =
            dio ??
            Dio(
              BaseOptions(
-               baseUrl: kMielBaseUrl,
-               connectTimeout: const Duration(seconds: 20),
-               receiveTimeout: const Duration(seconds: 25),
+               baseUrl: normalizeMielBaseUrl(baseUrl ?? kMielBaseUrl),
+               connectTimeout: const Duration(seconds: 4),
+               receiveTimeout: const Duration(seconds: 15),
                followRedirects: true,
                maxRedirects: 5,
                responseType: ResponseType.plain,
                headers: const {
-                 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 LibreMIeL/0.2',
+                 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 LibreMIeL/0.3',
                  'Accept-Language': 'es-AR,es;q=0.9',
+                 'Connection': 'keep-alive',
                },
                validateStatus: (status) => status != null && status < 500,
              ),
            ) {
+    if (dio != null && baseUrl != null) {
+      _dio.options.baseUrl = this.baseUrl;
+    }
+    if (dio == null) {
+      _dio.httpClientAdapter = IOHttpClientAdapter(
+        createHttpClient: () {
+          final client = HttpClient();
+          client.idleTimeout = const Duration(seconds: 90);
+          client.maxConnectionsPerHost = 2;
+          client.connectionTimeout = const Duration(seconds: 4);
+          return client;
+        },
+      );
+    }
     final alreadyHasCookieMgr = _dio.interceptors.any(
       (i) => i is CookieManager,
     );
     if (!alreadyHasCookieMgr) {
       _dio.interceptors.add(CookieManager(_cookieJar));
+    }
+  }
+
+  /// Últimas 100 métricas de peticiones HTTP realizadas a MIeL (útil para diagnóstico).
+  static final ListQueue<MielHttpRequestMetric> _recentMetrics =
+      ListQueue<MielHttpRequestMetric>();
+
+  static List<MielHttpRequestMetric> get recentMetrics =>
+      List<MielHttpRequestMetric>.unmodifiable(_recentMetrics);
+
+  static void _recordMetric(MielHttpRequestMetric metric) {
+    _recentMetrics.addLast(metric);
+    while (_recentMetrics.length > 100) {
+      _recentMetrics.removeFirst();
+    }
+    if (metric.elapsedMs >= 500 ||
+        metric.errorType != null ||
+        metric.attempt > 1) {
+      developer.log(metric.toString(), name: 'LibreMIeL.HTTP');
     }
   }
 
@@ -284,33 +390,106 @@ class DioMielClient implements MielInteractiveReader, MielWriter {
     return DioMielClient(cookieJar: jar);
   }
 
+  /// Crea una instancia completamente aislada (en memoria, con `CookieJar` propio)
+  /// para navegar un período de MIeL Histórico (`https://mielhistorico.unlam.edu.ar/{TERM}`).
+  static DioMielClient createForHistoricalTerm(MielHistoricalTerm term) {
+    return DioMielClient(cookieJar: CookieJar(), baseUrl: term.baseUrl);
+  }
+
+  /// URL base normalizada (sin barra final) contra la que opera este cliente.
+  final String baseUrl;
   final CookieJar _cookieJar;
   final Dio _dio;
   final int maxRetries;
   final Duration initialBackoff;
 
-  Future<void> _serialQueue = Future<void>.value();
+  final ListQueue<Future<void> Function()> _highPriorityQueue =
+      ListQueue<Future<void> Function()>();
+  final ListQueue<Future<void> Function()> _normalPriorityQueue =
+      ListQueue<Future<void> Function()>();
+  final ListQueue<Future<void> Function()> _lowPriorityQueue =
+      ListQueue<Future<void> Function()>();
+  bool _isDrainingQueue = false;
 
-  Future<T> _enqueue<T>(Future<T> Function() action) {
+  Future<T> _enqueue<T>(
+    Future<T> Function() action, {
+    MielRequestPriority defaultPriority = MielRequestPriority.normal,
+  }) {
+    final priority = _currentZoneRequestPriority(defaultPriority);
     final completer = Completer<T>();
-    _serialQueue = _serialQueue.then((_) async {
+
+    Future<void> runItem() async {
       try {
         completer.complete(await action());
       } catch (err, st) {
         completer.completeError(err, st);
       }
-    });
+    }
+
+    switch (priority) {
+      case MielRequestPriority.high:
+        _highPriorityQueue.addLast(runItem);
+      case MielRequestPriority.normal:
+        _normalPriorityQueue.addLast(runItem);
+      case MielRequestPriority.low:
+        _lowPriorityQueue.addLast(runItem);
+    }
+
+    if (!_isDrainingQueue) {
+      unawaited(_drainQueue());
+    }
     return completer.future;
   }
 
+  Future<void> _drainQueue() async {
+    if (_isDrainingQueue) return;
+    _isDrainingQueue = true;
+    try {
+      while (true) {
+        final next = _highPriorityQueue.isNotEmpty
+            ? _highPriorityQueue.removeFirst()
+            : _normalPriorityQueue.isNotEmpty
+            ? _normalPriorityQueue.removeFirst()
+            : _lowPriorityQueue.isNotEmpty
+            ? _lowPriorityQueue.removeFirst()
+            : null;
+        if (next == null) break;
+        await next();
+      }
+    } finally {
+      _isDrainingQueue = false;
+      if (_highPriorityQueue.isNotEmpty ||
+          _normalPriorityQueue.isNotEmpty ||
+          _lowPriorityQueue.isNotEmpty) {
+        unawaited(_drainQueue());
+      }
+    }
+  }
+
   Future<Response<T>> _requestWithBackoff<T>(
-    Future<Response<T>> Function() send,
-  ) async {
+    Future<Response<T>> Function() send, {
+    String pathLabel = '',
+  }) async {
+    final priority = _currentZoneRequestPriority(MielRequestPriority.normal);
     var delay = initialBackoff;
     for (var attempt = 0; ; attempt++) {
+      final sw = Stopwatch()..start();
       try {
         final response = await send();
+        sw.stop();
         final status = response.statusCode ?? 0;
+        _recordMetric(
+          MielHttpRequestMetric(
+            timestamp: DateTime.now(),
+            path: pathLabel.isNotEmpty
+                ? pathLabel
+                : response.requestOptions.path,
+            priority: priority,
+            attempt: attempt + 1,
+            elapsedMs: sw.elapsedMilliseconds,
+            statusCode: status,
+          ),
+        );
         if (status >= 500 && attempt < maxRetries) {
           await Future<void>.delayed(delay);
           delay *= 2;
@@ -318,15 +497,38 @@ class DioMielClient implements MielInteractiveReader, MielWriter {
         }
         return response;
       } on DioException catch (e) {
+        sw.stop();
+        final isStaleSocket =
+            e.type == DioExceptionType.unknown &&
+            (e.error is SocketException ||
+                e.error is HttpException ||
+                e.error is HandshakeException);
+        final isFastConnectRetry =
+            e.type == DioExceptionType.connectionTimeout || isStaleSocket;
         final isTransient =
-            e.type == DioExceptionType.connectionTimeout ||
+            isFastConnectRetry ||
             e.type == DioExceptionType.receiveTimeout ||
             e.type == DioExceptionType.sendTimeout ||
             e.type == DioExceptionType.connectionError ||
             (e.response?.statusCode ?? 0) >= 500;
+        _recordMetric(
+          MielHttpRequestMetric(
+            timestamp: DateTime.now(),
+            path: pathLabel.isNotEmpty ? pathLabel : e.requestOptions.path,
+            priority: priority,
+            attempt: attempt + 1,
+            elapsedMs: sw.elapsedMilliseconds,
+            statusCode: e.response?.statusCode,
+            errorType: isStaleSocket ? 'staleSocket' : e.type.name,
+          ),
+        );
         if (isTransient && attempt < maxRetries) {
-          await Future<void>.delayed(delay);
-          delay *= 2;
+          await Future<void>.delayed(
+            isFastConnectRetry ? const Duration(milliseconds: 150) : delay,
+          );
+          if (!isFastConnectRetry) {
+            delay *= 2;
+          }
           continue;
         }
         rethrow;
@@ -334,9 +536,25 @@ class DioMielClient implements MielInteractiveReader, MielWriter {
     }
   }
 
+  String get _basePathPrefix {
+    final uri = Uri.tryParse(baseUrl);
+    return (uri?.path ?? '').replaceFirst(RegExp(r'/+$'), '');
+  }
+
   String _normalizeMielPath(String urlOrPath) {
     final trimmed = urlOrPath.trim();
-    if (trimmed.startsWith(kMielBaseUrl)) {
+    if (trimmed.isEmpty) return '/';
+    if (trimmed.startsWith(baseUrl)) {
+      final rel = trimmed.substring(baseUrl.length);
+      return rel.isEmpty ? '/' : (rel.startsWith('/') ? rel : '/$rel');
+    }
+    final prefix = _basePathPrefix;
+    if (prefix.isNotEmpty &&
+        (trimmed == prefix || trimmed.startsWith('$prefix/'))) {
+      final rel = trimmed.substring(prefix.length);
+      return rel.isEmpty ? '/' : rel;
+    }
+    if (baseUrl == kMielBaseUrl && trimmed.startsWith(kMielBaseUrl)) {
       final rel = trimmed.substring(kMielBaseUrl.length);
       return rel.isEmpty ? '/' : rel;
     }
@@ -379,9 +597,9 @@ class DioMielClient implements MielInteractiveReader, MielWriter {
             data: payload,
             options: Options(
               contentType: Headers.formUrlEncodedContentType,
-              headers: const {
+              headers: {
                 'X-Requested-With': 'XMLHttpRequest',
-                'Referer': '$kMielBaseUrl/principal/home/',
+                'Referer': '$baseUrl/principal/home/',
               },
             ),
           ),
@@ -552,12 +770,30 @@ class DioMielClient implements MielInteractiveReader, MielWriter {
       _getHtml('/mensajeria/entrada/comision/$idComision');
 
   @override
-  Future<String> fetchForoTemasHtml(String idComision) =>
-      _getHtml('/forov2/temas/comision/$idComision');
+  Future<String> fetchForoTemasHtml(String idComision) async {
+    try {
+      return await _getHtml('/forov2/temas/comision/$idComision');
+    } on HttpException catch (e) {
+      if (baseUrl != kMielBaseUrl && e.message.contains('HTTP 404')) {
+        return _getHtml('/foro/temas/comision/$idComision');
+      }
+      rethrow;
+    }
+  }
 
   @override
-  Future<String> fetchForoMensajesHtml(String idComision, String idTema) =>
-      _getHtml('/forov2/mensajes/comision/$idComision/tema/$idTema');
+  Future<String> fetchForoMensajesHtml(String idComision, String idTema) async {
+    try {
+      return await _getHtml(
+        '/forov2/mensajes/comision/$idComision/tema/$idTema',
+      );
+    } on HttpException catch (e) {
+      if (baseUrl != kMielBaseUrl && e.message.contains('HTTP 404')) {
+        return _getHtml('/foro/mensajes/comision/$idComision/tema/$idTema');
+      }
+      rethrow;
+    }
+  }
 
   @override
   Future<String> fetchEvaluacionesHtml(String idComision) =>
@@ -1463,4 +1699,90 @@ String allocateUniqueFilePath(String dirPath, String fileName) {
     dirPath,
     '${base}_${DateTime.now().millisecondsSinceEpoch}$ext',
   );
+}
+
+/// Retorna la URL base configurada en [client] (o [kMielBaseUrl] por defecto).
+String mielClientBaseUrl(MielApiClient client) {
+  if (client is DioMielClient) return client.baseUrl;
+  return kMielBaseUrl;
+}
+
+/// Descarga el índice público de períodos de `https://mielhistorico.unlam.edu.ar/`
+/// usando un cliente HTTP aislado (sin cookies ni sesión de MIeL actual).
+Future<String> fetchMielHistoricoIndexHtml({
+  Dio? dio,
+  int maxRetries = 3,
+  Duration initialBackoff = const Duration(milliseconds: 200),
+}) async {
+  final ownDio = dio == null;
+  final client =
+      dio ??
+      Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 15),
+          followRedirects: true,
+          maxRedirects: 5,
+          responseType: ResponseType.plain,
+          headers: const {
+            'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 LibreMIeL/0.3',
+            'Accept-Language': 'es-AR,es;q=0.9',
+          },
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+
+  if (ownDio) {
+    client.httpClientAdapter = IOHttpClientAdapter(
+      createHttpClient: () {
+        final httpClient = HttpClient();
+        httpClient.connectionTimeout = const Duration(seconds: 5);
+        return httpClient;
+      },
+    );
+  }
+
+  try {
+    var delay = initialBackoff;
+    for (var attempt = 0; ; attempt++) {
+      try {
+        final response = await client.get<String>('$kMielHistoricoBaseUrl/');
+        final status = response.statusCode ?? 0;
+        if (status >= 200 && status < 400) {
+          return response.data ?? '';
+        }
+        if (status >= 500 && attempt < maxRetries) {
+          await Future<void>.delayed(delay);
+          delay *= 2;
+          continue;
+        }
+        throw HttpException(
+          'MIeL Histórico respondió HTTP $status al consultar el índice público.',
+        );
+      } on DioException catch (e) {
+        final isStaleSocket =
+            e.type == DioExceptionType.unknown &&
+            (e.error is SocketException ||
+                e.error is HttpException ||
+                e.error is HandshakeException);
+        final isTransient =
+            isStaleSocket ||
+            e.type == DioExceptionType.connectionTimeout ||
+            e.type == DioExceptionType.receiveTimeout ||
+            e.type == DioExceptionType.sendTimeout ||
+            e.type == DioExceptionType.connectionError ||
+            (e.response?.statusCode ?? 0) >= 500;
+        if (isTransient && attempt < maxRetries) {
+          await Future<void>.delayed(delay);
+          delay *= 2;
+          continue;
+        }
+        rethrow;
+      }
+    }
+  } finally {
+    if (ownDio) {
+      client.close();
+    }
+  }
 }

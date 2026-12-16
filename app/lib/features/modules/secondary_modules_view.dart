@@ -15,17 +15,21 @@ class EvaluacionView extends ConsumerWidget {
     required this.subject,
     this.scrollController,
     this.inPageFindQuery = '',
+    this.readOnly = false,
+    this.baseUrl = kMielBaseUrl,
   });
 
   final Subject subject;
   final ScrollController? scrollController;
   final String inPageFindQuery;
+  final bool readOnly;
+  final String baseUrl;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = MielPalette.of(context);
     final idComision = subject.idComision;
-    final webUrl = '$kMielBaseUrl/evaluacion/evaluaciones/comision/$idComision';
+    final webUrl = '$baseUrl/evaluacion/evaluaciones/comision/$idComision';
     final evalsAsync = ref.watch(evaluacionesListProvider(idComision));
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final enabledGreen = isDark
@@ -226,24 +230,32 @@ class EvaluacionView extends ConsumerWidget {
                                 width: 90,
                                 child: Align(
                                   alignment: Alignment.centerLeft,
-                                  child: MielHoverLink(
-                                    text: '[Ingresar]',
-                                    fontSize: 13,
-                                    onTap: () {
-                                      if (ev.requiresPassword) {
-                                        _openEvaluacionClaveDialog(
-                                          context,
-                                          ref,
-                                          idComision: idComision,
-                                          idEvaluacion: ev.id,
-                                          title: ev.title,
-                                          webUrl: webUrl,
-                                        );
-                                      } else {
-                                        openMielExternalUrl(webUrl);
-                                      }
-                                    },
-                                  ),
+                                  child: readOnly
+                                      ? Text(
+                                          'Solo lectura',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: palette.textMuted,
+                                          ),
+                                        )
+                                      : MielHoverLink(
+                                          text: '[Ingresar]',
+                                          fontSize: 13,
+                                          onTap: () {
+                                            if (ev.requiresPassword) {
+                                              _openEvaluacionClaveDialog(
+                                                context,
+                                                ref,
+                                                idComision: idComision,
+                                                idEvaluacion: ev.id,
+                                                title: ev.title,
+                                                webUrl: webUrl,
+                                              );
+                                            } else {
+                                              openMielExternalUrl(webUrl);
+                                            }
+                                          },
+                                        ),
                                 ),
                               ),
                             ],
@@ -376,17 +388,21 @@ class EncuestasView extends ConsumerWidget {
     required this.subject,
     this.scrollController,
     this.inPageFindQuery = '',
+    this.readOnly = false,
+    this.baseUrl = kMielBaseUrl,
   });
 
   final Subject subject;
   final ScrollController? scrollController;
   final String inPageFindQuery;
+  final bool readOnly;
+  final String baseUrl;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = MielPalette.of(context);
     final idComision = subject.idComision;
-    final webUrl = '$kMielBaseUrl/encuesta/encuestas/comision/$idComision';
+    final webUrl = '$baseUrl/encuesta/encuestas/comision/$idComision';
     final surveysAsync = ref.watch(encuestasListProvider(idComision));
 
     return LayoutBuilder(
@@ -472,11 +488,12 @@ class EncuestasView extends ConsumerWidget {
                                   ],
                                 ),
                               ),
-                              MielActionButton(
-                                label: 'Completar en MIeL',
-                                primary: true,
-                                onPressed: () => openMielExternalUrl(s.url),
-                              ),
+                              if (!readOnly)
+                                MielActionButton(
+                                  label: 'Completar en MIeL',
+                                  primary: true,
+                                  onPressed: () => openMielExternalUrl(s.url),
+                                ),
                             ],
                           ),
                         ),
@@ -499,17 +516,21 @@ class AutoguiaView extends ConsumerWidget {
     required this.subject,
     this.scrollController,
     this.inPageFindQuery = '',
+    this.readOnly = false,
+    this.baseUrl = kMielBaseUrl,
   });
 
   final Subject subject;
   final ScrollController? scrollController;
   final String inPageFindQuery;
+  final bool readOnly;
+  final String baseUrl;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = MielPalette.of(context);
     final idComision = subject.idComision;
-    final webUrl = '$kMielBaseUrl/autoguia/modulos/comision/$idComision';
+    final webUrl = '$baseUrl/autoguia/modulos/comision/$idComision';
     final autoguiaAsync = ref.watch(autoguiaListProvider(idComision));
 
     return LayoutBuilder(

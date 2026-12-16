@@ -4,7 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/models/miel_models.dart';
-import '../../core/network/miel_client.dart';
+import '../../core/parsers/text_normalizer.dart';
 import '../../core/storage/app_database.dart';
 import '../../core/theme/libremiel_brand.dart';
 import '../../core/theme/miel_theme.dart';
@@ -19,12 +19,24 @@ class MielHomeView extends ConsumerStatefulWidget {
     required this.onOpenNotifications,
     this.scrollController,
     this.inPageFindQuery = '',
+    this.readOnly = false,
+    this.baseUrl = kMielBaseUrl,
+    this.subjectsOverride,
+    this.headingTitle,
+    this.onRefreshOverride,
+    this.emptyStateMessage,
   });
 
   final void Function(Subject subject, MielToolKind tool) onOpenModule;
   final VoidCallback onOpenNotifications;
   final ScrollController? scrollController;
   final String inPageFindQuery;
+  final bool readOnly;
+  final String baseUrl;
+  final List<Subject>? subjectsOverride;
+  final String? headingTitle;
+  final Future<void> Function()? onRefreshOverride;
+  final String? emptyStateMessage;
 
   @override
   ConsumerState<MielHomeView> createState() => _MielHomeViewState();
@@ -38,7 +50,8 @@ class _MielHomeViewState extends ConsumerState<MielHomeView> {
   void _openCourseDetail(Subject subject) {
     showDialog<void>(
       context: context,
-      builder: (_) => _MielCourseDetailDialog(subject: subject),
+      builder: (_) =>
+          _MielCourseDetailDialog(subject: subject, readOnly: widget.readOnly),
     );
   }
 
@@ -67,11 +80,16 @@ class _MielHomeViewState extends ConsumerState<MielHomeView> {
   Widget build(BuildContext context) {
     final palette = MielPalette.of(context);
     final session = ref.watch(appSessionProvider);
-    final subjectsAsync = ref.watch(subjectsStreamProvider);
-    final unreadCount = ref.watch(unreadNotificationsCountProvider).value ?? 0;
+    final subjectsAsync = widget.subjectsOverride != null
+        ? AsyncValue<List<Subject>>.data(widget.subjectsOverride!)
+        : ref.watch(subjectsStreamProvider);
+    final unreadCount = widget.readOnly
+        ? 0
+        : (ref.watch(unreadNotificationsCountProvider).value ?? 0);
 
     final allSubjects = subjectsAsync.value ?? const <Subject>[];
     final hiddenCount = allSubjects.where((s) => s.isEffectivelyHidden).length;
+    final pageTitle = widget.headingTitle ?? 'Materias activas';
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -79,8 +97,7 @@ class _MielHomeViewState extends ConsumerState<MielHomeView> {
         final horizontalPadding = isCompact ? 16.0 : 26.0;
 
         // Fiel a MIeL: "Ver materias ocultas" al lado de "Organizar materias".
-        // Al hacer click en "Organizar materias", el botón mantiene su color y texto original
-        // y alterna entre la botonera normal y la botonera vertical de organización.
+        // En modo solo lectura (MIeL Histórico) se oculta "Organizar materias".
         final actionButtons = Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -92,18 +109,21 @@ class _MielHomeViewState extends ConsumerState<MielHomeView> {
                 expanded: _showHidden,
                 onTap: () => setState(() => _showHidden = !_showHidden),
               ),
-            _MielSecondaryButton(
-              label: 'Organizar materias',
-              onPressed: () => setState(() => _organizeMode = !_organizeMode),
-            ),
+            if (!widget.readOnly)
+              _MielSecondaryButton(
+                label: 'Organizar materias',
+                onPressed: () => setState(() => _organizeMode = !_organizeMode),
+              ),
           ],
         );
 
         return RefreshIndicator(
           color: palette.primary,
-          onRefresh: () => ref
-              .read(appSessionProvider.notifier)
-              .syncNow(includeCycle2: true),
+          onRefresh:
+              widget.onRefreshOverride ??
+              () => ref
+                  .read(appSessionProvider.notifier)
+                  .syncNow(includeCycle2: true),
           child: SingleChildScrollView(
             controller: widget.scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
@@ -118,18 +138,20 @@ class _MielHomeViewState extends ConsumerState<MielHomeView> {
               children: [
                 if (isCompact) ...[
                   Text(
-                    'Materias activas',
+                    pageTitle,
                     style: Theme.of(context).textTheme.headlineLarge,
                   ),
-                  const SizedBox(height: 10),
-                  actionButtons,
+                  if (hiddenCount > 0 || !widget.readOnly) ...[
+                    const SizedBox(height: 10),
+                    actionButtons,
+                  ],
                 ] else ...[
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: Text(
-                          'Materias activas',
+                          pageTitle,
                           style: Theme.of(context).textTheme.headlineLarge,
                         ),
                       ),
@@ -251,7 +273,7 @@ class _MielHomeViewState extends ConsumerState<MielHomeView> {
                   ),
                 ],
 
-                if (session.isSyncing) ...[
+                if (!widget.readOnly && session.isSyncing) ...[
                   const SizedBox(height: 10),
                   LinearProgressIndicator(
                     minHeight: 2,
@@ -274,6 +296,12 @@ class _MielHomeViewState extends ConsumerState<MielHomeView> {
                   ),
                   data: (subjects) {
                     if (subjects.isEmpty) {
+                      if (widget.readOnly) {
+                        return MielModuleEmptyView(
+                          message: widget.emptyStateMessage ?? 'No registrás materias cursadas en este período histórico.',
+                          icon: Icons.history_edu_outlined,
+                        );
+                      }
                       return _EmptySubjectsPlaceholder(
                         isSyncing: session.isSyncing,
                         lastSyncMessage: session.lastSyncMessage,
@@ -333,7 +361,7 @@ class _MielHomeViewState extends ConsumerState<MielHomeView> {
                               ),
                             ),
                           )
-                        else if (_organizeMode)
+                        else if (!widget.readOnly && _organizeMode)
                           ReorderableListView.builder(
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
@@ -362,6 +390,8 @@ class _MielHomeViewState extends ConsumerState<MielHomeView> {
                                   isCompact: isCompact,
                                   organizeMode: true,
                                   isHiddenCard: false,
+                                  readOnly: widget.readOnly,
+                                  baseUrl: widget.baseUrl,
                                   dragIndex: index,
                                   onOpenModule: (tool) =>
                                       widget.onOpenModule(subject, tool),
@@ -386,6 +416,8 @@ class _MielHomeViewState extends ConsumerState<MielHomeView> {
                               isCompact: isCompact,
                               organizeMode: false,
                               isHiddenCard: false,
+                              readOnly: widget.readOnly,
+                              baseUrl: widget.baseUrl,
                               onOpenModule: (tool) =>
                                   widget.onOpenModule(subject, tool),
                               onOpenCourseDetail: () =>
@@ -421,8 +453,10 @@ class _MielHomeViewState extends ConsumerState<MielHomeView> {
                               child: _MielSubjectCard(
                                 subject: subject,
                                 isCompact: isCompact,
-                                organizeMode: _organizeMode,
+                                organizeMode: !widget.readOnly && _organizeMode,
                                 isHiddenCard: true,
+                                readOnly: widget.readOnly,
+                                baseUrl: widget.baseUrl,
                                 onOpenModule: (tool) =>
                                     widget.onOpenModule(subject, tool),
                                 onOpenCourseDetail: () =>
@@ -472,6 +506,8 @@ class _MielSubjectCard extends StatefulWidget {
     required this.onOpenCourseDetail,
     required this.onOpenAlerts,
     required this.onToggleHidden,
+    this.readOnly = false,
+    this.baseUrl = kMielBaseUrl,
     this.dragIndex,
   });
 
@@ -479,6 +515,8 @@ class _MielSubjectCard extends StatefulWidget {
   final bool isCompact;
   final bool organizeMode;
   final bool isHiddenCard;
+  final bool readOnly;
+  final String baseUrl;
   final int? dragIndex;
   final ValueChanged<MielToolKind> onOpenModule;
   final VoidCallback onOpenCourseDetail;
@@ -524,9 +562,15 @@ class _MielSubjectCardState extends State<_MielSubjectCard> {
           border: isDark ? Border.all(color: palette.cardBorder) : null,
           boxShadow: boxShadow,
         ),
-        child: widget.isCompact
-            ? _buildMobileCard(palette, tools, subtitle)
-            : _buildDesktopCard(palette, tools, subtitle),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final cardWidth = constraints.maxWidth;
+            final useStacked = widget.isCompact || cardWidth < 768;
+            return useStacked
+                ? _buildMobileCard(palette, tools, subtitle, cardWidth)
+                : _buildDesktopCard(palette, tools, subtitle, cardWidth);
+          },
+        ),
       ),
     );
   }
@@ -535,15 +579,21 @@ class _MielSubjectCardState extends State<_MielSubjectCard> {
     MielPalette palette,
     List<MielToolKind> tools,
     String subtitle,
+    double cardWidth,
   ) {
+    // Ancho responsivo pero consistente entre tarjetas: aprovecha el
+    // espacio horizontal disponible en escritorio para evitar saltos de
+    // línea innecesarios en títulos largos (ej. "Álgebra y Geometría
+    // Analítica II") manteniendo alineada la columna de herramientas.
+    final titleColumnWidth = (cardWidth * 0.38).clamp(320.0, 460.0);
+
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 74),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // Columna izquierda fija (318px) para que las herramientas no se desplacen al organizar
           SizedBox(
-            width: 318,
+            width: titleColumnWidth,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
               child: Row(
@@ -555,11 +605,11 @@ class _MielSubjectCardState extends State<_MielSubjectCard> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          widget.subject.name,
+                          widget.subject.displayName,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: widget.subject.name.length > 34
+                            fontSize: widget.subject.displayName.length > 44
                                 ? 13.5
                                 : 15,
                             fontWeight: FontWeight.w500,
@@ -598,12 +648,14 @@ class _MielSubjectCardState extends State<_MielSubjectCard> {
                 for (final tool in tools)
                   MielWebActionTarget(
                     url:
-                        '$kMielBaseUrl${tool.pathForCommission(widget.subject.idComision)}',
-                    title: '${widget.subject.name} · ${tool.fullLabel}',
+                        '${widget.baseUrl}${tool.pathForCommission(widget.subject.idComision)}',
+                    title: '${widget.subject.displayName} · ${tool.fullLabel}',
                     onTrigger: () => widget.onOpenModule(tool),
                     child: _MielToolTile(
                       tool: tool,
-                      badgeCount: widget.subject.badgeFor(tool),
+                      badgeCount: widget.readOnly
+                          ? 0
+                          : widget.subject.badgeFor(tool),
                       width: 86,
                       height: 74,
                       onTap: () => widget.onOpenModule(tool),
@@ -621,7 +673,9 @@ class _MielSubjectCardState extends State<_MielSubjectCard> {
     MielPalette palette,
     List<MielToolKind> tools,
     String subtitle,
+    double cardWidth,
   ) {
+    final isWideStacked = cardWidth >= 520;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -635,7 +689,7 @@ class _MielSubjectCardState extends State<_MielSubjectCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      widget.subject.name,
+                      widget.subject.displayName,
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
@@ -660,38 +714,88 @@ class _MielSubjectCardState extends State<_MielSubjectCard> {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final cols = constraints.maxWidth >= 300 ? 4 : 3;
-              final tileWidth = constraints.maxWidth / cols;
-              return Wrap(
-                children: [
-                  for (final tool in tools)
-                    MielWebActionTarget(
-                      url:
-                          '$kMielBaseUrl${tool.pathForCommission(widget.subject.idComision)}',
-                      title: '${widget.subject.name} · ${tool.fullLabel}',
-                      onTrigger: () => widget.onOpenModule(tool),
-                      child: _MielToolTile(
-                        tool: tool,
-                        badgeCount: widget.subject.badgeFor(tool),
-                        width: tileWidth,
-                        height: 70,
-                        onTap: () => widget.onOpenModule(tool),
-                      ),
-                    ),
-                ],
-              );
-            },
+        if (isWideStacked)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Divider(height: 1, color: palette.divider),
           ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            isWideStacked ? 8 : 4,
+            isWideStacked ? 4 : 2,
+            isWideStacked ? 8 : 4,
+            8,
+          ),
+          child: isWideStacked
+              ? Wrap(
+                  alignment: WrapAlignment.start,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final tool in tools)
+                      MielWebActionTarget(
+                        url:
+                            '${widget.baseUrl}${tool.pathForCommission(widget.subject.idComision)}',
+                        title:
+                            '${widget.subject.displayName} · ${tool.fullLabel}',
+                        onTrigger: () => widget.onOpenModule(tool),
+                        child: _MielToolTile(
+                          tool: tool,
+                          badgeCount: widget.readOnly
+                              ? 0
+                              : widget.subject.badgeFor(tool),
+                          width: 86,
+                          height: 68,
+                          onTap: () => widget.onOpenModule(tool),
+                        ),
+                      ),
+                  ],
+                )
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cols = constraints.maxWidth >= 300 ? 4 : 3;
+                    final tileWidth = constraints.maxWidth / cols;
+                    return Wrap(
+                      children: [
+                        for (final tool in tools)
+                          MielWebActionTarget(
+                            url:
+                                '${widget.baseUrl}${tool.pathForCommission(widget.subject.idComision)}',
+                            title:
+                                '${widget.subject.displayName} · ${tool.fullLabel}',
+                            onTrigger: () => widget.onOpenModule(tool),
+                            child: _MielToolTile(
+                              tool: tool,
+                              badgeCount: widget.readOnly
+                                  ? 0
+                                  : widget.subject.badgeFor(tool),
+                              width: tileWidth,
+                              height: 70,
+                              onTap: () => widget.onOpenModule(tool),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
         ),
       ],
     );
   }
 
   Widget _buildCardTrailingAction(MielPalette palette) {
+    // En modo solo lectura (MIeL Histórico): únicamente detalle oficial de curso (⋮)
+    if (widget.readOnly) {
+      final iconColor = Theme.of(context).brightness == Brightness.dark
+          ? Colors.white
+          : palette.textSecondary;
+      return _CompactCardIcon(
+        tooltip: 'Ver detalle',
+        icon: Icons.more_vert,
+        color: iconColor,
+        onTap: widget.onOpenCourseDetail,
+      );
+    }
+
     // Tarjetas ocultas desplegadas: botón mostrar + detalle oficial MIeL
     if (widget.isHiddenCard) {
       return Row(
@@ -1101,9 +1205,10 @@ class _EmptySubjectsPlaceholder extends StatelessWidget {
 
 /// Modal oficial de MIeL al tocar los 3 puntitos (⋮): Detalle del curso (`/principal/cursoDetalles/id/{id}`).
 class _MielCourseDetailDialog extends ConsumerWidget {
-  const _MielCourseDetailDialog({required this.subject});
+  const _MielCourseDetailDialog({required this.subject, this.readOnly = false});
 
   final Subject subject;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1111,9 +1216,10 @@ class _MielCourseDetailDialog extends ConsumerWidget {
     final liveDetailsAsync = ref.watch(
       courseDetailsProvider(subject.idComision),
     );
-    final cachedTeachers =
-        ref.watch(subjectTeachersProvider(subject.idComision)).value ??
-        const <CachedTeacher>[];
+    final cachedTeachers = readOnly
+        ? const <CachedTeacher>[]
+        : (ref.watch(subjectTeachersProvider(subject.idComision)).value ??
+              const <CachedTeacher>[]);
 
     final liveDetails = liveDetailsAsync.value;
     final teacherEntries =
@@ -1130,9 +1236,9 @@ class _MielCourseDetailDialog extends ConsumerWidget {
               )
               .toList();
 
-    final courseTitle = (liveDetails?.courseTitle.isNotEmpty == true)
-        ? liveDetails!.courseTitle
-        : subject.name.toUpperCase();
+    final courseTitle = (liveDetails?.courseTitle.trim().isNotEmpty == true)
+        ? formatSubjectTitle(liveDetails!.courseTitle)
+        : subject.displayName;
     final courseCode = (liveDetails?.courseCode.isNotEmpty == true)
         ? liveDetails!.courseCode
         : subject.subjectCode;
@@ -1144,6 +1250,7 @@ class _MielCourseDetailDialog extends ConsumerWidget {
                   : ''));
     final modality = liveDetails?.modality ?? '';
     final modalityHelpUrl = liveDetails?.modalityHelpUrl ?? '';
+    final schedule = liveDetails?.schedule ?? '';
     final classroom = liveDetails?.classroom ?? '';
     final classroomSubtext = liveDetails?.classroomSubtext ?? '';
     final department = liveDetails?.department ?? '';
@@ -1267,6 +1374,18 @@ class _MielCourseDetailDialog extends ConsumerWidget {
                               ),
                             ],
                           ],
+                        ),
+                      ),
+                    if (schedule.isNotEmpty)
+                      _DetailRow(
+                        label: 'Día y horario',
+                        palette: palette,
+                        child: Text(
+                          schedule,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: palette.textPrimary,
+                          ),
                         ),
                       ),
                     if (classroom.isNotEmpty)

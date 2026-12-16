@@ -31,6 +31,8 @@ class BulkDownloadOptions {
     this.downloadForumAttachments = true,
     this.incremental = true,
     this.delayBetweenRequests = const Duration(milliseconds: 250),
+    this.historicoTermId,
+    this.baseUrl = kMielBaseUrl,
   });
 
   final List<Subject> subjects;
@@ -43,6 +45,15 @@ class BulkDownloadOptions {
   final bool downloadForumAttachments;
   final bool incremental;
   final Duration delayBetweenRequests;
+  final String? historicoTermId;
+  final String baseUrl;
+
+  bool get isHistorical =>
+      historicoTermId != null && historicoTermId!.trim().isNotEmpty;
+
+  String scopedCommissionId(String idComision) => isHistorical
+      ? 'historico:${historicoTermId!.trim()}:$idComision'
+      : idComision;
 }
 
 /// Estado en vivo del progreso de la descarga masiva.
@@ -297,7 +308,12 @@ class BulkDownloadManager {
     final html = await _withSessionRetry(
       () => client.fetchContenidosHtml(subject.idComision),
     );
-    final pageData = parseContenidosPageHtml(html, subject.idComision);
+    final pageData = parseContenidosPageHtml(
+      html,
+      subject.idComision,
+      baseUrl: options.baseUrl,
+    );
+    final dbCommissionId = options.scopedCommissionId(subject.idComision);
 
     final contenidosDir = Directory(p.join(subjectDir.path, 'Contenidos'));
     if (!await contenidosDir.exists()) {
@@ -357,7 +373,7 @@ class BulkDownloadManager {
       // Comprobación incremental
       if (options.incremental) {
         final existingRecord = await database.getDownloadedResource(
-          idComision: subject.idComision,
+          idComision: dbCommissionId,
           module: 'contenidos',
           resourceId: item.idElemento,
         );
@@ -402,7 +418,7 @@ class BulkDownloadManager {
         final fileHash = sha256.convert(bytes).toString();
 
         await database.recordDownloadedResource(
-          idComision: subject.idComision,
+          idComision: dbCommissionId,
           module: 'contenidos',
           resourceId: item.idElemento,
           title: item.title,
@@ -411,13 +427,15 @@ class BulkDownloadManager {
           sha256: fileHash,
         );
 
-        // Notificar a MIeL descarga externa
-        try {
-          await client.markExternalContentDownloaded(
-            subject.idComision,
-            item.idElemento,
-          );
-        } catch (_) {}
+        // Notificar a MIeL descarga externa solo en MIeL actual (jamás en modo solo lectura histórico)
+        if (!options.isHistorical) {
+          try {
+            await client.markExternalContentDownloaded(
+              subject.idComision,
+              item.idElemento,
+            );
+          } catch (_) {}
+        }
 
         _emit(
           _currentProgress.copyWith(
@@ -447,7 +465,12 @@ class BulkDownloadManager {
     final html = await _withSessionRetry(
       () => client.fetchForoTemasHtml(subject.idComision),
     );
-    final topics = parseForoTemasHtml(html, subject.idComision);
+    final topics = parseForoTemasHtml(
+      html,
+      subject.idComision,
+      baseUrl: options.baseUrl,
+    );
+    final dbCommissionId = options.scopedCommissionId(subject.idComision);
 
     final forosDir = Directory(p.join(subjectDir.path, 'Foros'));
     if (!await forosDir.exists()) {
@@ -470,7 +493,7 @@ class BulkDownloadManager {
 
       if (options.incremental) {
         final isRecorded = await database.isResourceDownloaded(
-          idComision: subject.idComision,
+          idComision: dbCommissionId,
           module: 'forov2',
           resourceId: topicSummary.idTema,
         );
@@ -505,6 +528,7 @@ class BulkDownloadManager {
           threadHtml,
           subject.idComision,
           topicSummary.idTema,
+          baseUrl: options.baseUrl,
         );
 
         final writtenFiles = await saveForumTopicFiles(
@@ -561,7 +585,7 @@ class BulkDownloadManager {
         }
 
         await database.recordDownloadedResource(
-          idComision: subject.idComision,
+          idComision: dbCommissionId,
           module: 'forov2',
           resourceId: topicSummary.idTema,
           title: topicSummary.title,

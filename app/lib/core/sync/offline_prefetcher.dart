@@ -44,6 +44,23 @@ class OfflinePrefetcher {
     bool Function()? isCancelled,
     int maxCacheMb = 100,
     bool skipInterno = false,
+  }) {
+    return runWithMielRequestPriority(
+      MielRequestPriority.low,
+      () => _prefetchSafeModulesImpl(
+        activeSubjects: activeSubjects,
+        isCancelled: isCancelled,
+        maxCacheMb: maxCacheMb,
+        skipInterno: skipInterno,
+      ),
+    );
+  }
+
+  Future<int> _prefetchSafeModulesImpl({
+    required List<Subject> activeSubjects,
+    bool Function()? isCancelled,
+    int maxCacheMb = 100,
+    bool skipInterno = false,
   }) async {
     var count = 0;
     bool cancelled() => isCancelled != null && isCancelled();

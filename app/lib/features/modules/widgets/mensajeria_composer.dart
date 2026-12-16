@@ -106,6 +106,26 @@ class _MensajeriaComposePanelState
     });
   }
 
+  void _toggleAllStudents(List<ComposeRecipientOption> studentRecipients) {
+    if (studentRecipients.isEmpty) return;
+    setState(() {
+      final studentKeys = studentRecipients.map((s) => s.uniqueKey).toSet();
+      final selectedKeys = _selectedRecipients.map((s) => s.uniqueKey).toSet();
+      final allSelected = studentKeys.every(selectedKeys.contains);
+      if (allSelected) {
+        _selectedRecipients.removeWhere(
+          (r) => studentKeys.contains(r.uniqueKey),
+        );
+      } else {
+        for (final student in studentRecipients) {
+          if (!selectedKeys.contains(student.uniqueKey)) {
+            _selectedRecipients.add(student);
+          }
+        }
+      }
+    });
+  }
+
   Future<void> _pickAttachment() async {
     final picked = await pickValidatedMielAttachment(
       context,
@@ -237,12 +257,64 @@ class _MensajeriaComposePanelState
           }
         }
 
+        final studentRecipients = formData.recipients
+            .where((r) => r.contactType == 'alumno')
+            .toList();
+        final hasServerAllStudents = formData.recipients.any(
+          (r) => r.contactType == 'alumnos',
+        );
+        final showAllStudentsToggle =
+            !hasServerAllStudents && studentRecipients.isNotEmpty;
+
+        final studentKeys = studentRecipients.map((s) => s.uniqueKey).toSet();
+        final selectedKeys = _selectedRecipients
+            .map((s) => s.uniqueKey)
+            .toSet();
+        final selectedStudentCount = studentRecipients
+            .where((s) => selectedKeys.contains(s.uniqueKey))
+            .length;
+        final allStudentsSelected =
+            studentRecipients.isNotEmpty &&
+            selectedStudentCount == studentRecipients.length;
+        final someStudentsSelected =
+            selectedStudentCount > 0 && !allStudentsSelected;
+
         final normQuery = normalizeText(_recipientQuery);
         final filteredRecipients = formData.recipients.where((r) {
           if (normQuery.isEmpty) return true;
           return normalizeText(r.displayName).contains(normQuery) ||
               normalizeText(r.roleLabel).contains(normQuery);
         }).toList();
+
+        final showAllStudentsRow =
+            showAllStudentsToggle &&
+            (normQuery.isEmpty ||
+                'todos los alumnos sin docentes companeros'.contains(
+                  normQuery,
+                ));
+
+        // Insertar "Todos los alumnos" justo debajo de "Todos los tutores" (o al inicio)
+        var allStudentsInsertIndex = 0;
+        if (showAllStudentsRow) {
+          final tutoresIdx = filteredRecipients.indexWhere(
+            (r) => r.contactType == 'tutores',
+          );
+          if (tutoresIdx >= 0) {
+            allStudentsInsertIndex = tutoresIdx + 1;
+          }
+        }
+        final totalListItems =
+            filteredRecipients.length + (showAllStudentsRow ? 1 : 0);
+
+        final collapseStudentsIntoSummaryChip =
+            showAllStudentsToggle &&
+            allStudentsSelected &&
+            studentRecipients.length > 1;
+        final visibleIndividualChips = collapseStudentsIntoSummaryChip
+            ? _selectedRecipients
+                  .where((r) => !studentKeys.contains(r.uniqueKey))
+                  .toList()
+            : _selectedRecipients;
 
         return Container(
           padding: const EdgeInsets.all(18),
@@ -269,7 +341,29 @@ class _MensajeriaComposePanelState
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    for (final rec in _selectedRecipients)
+                    if (collapseStudentsIntoSummaryChip)
+                      InputChip(
+                        avatar: Icon(
+                          Icons.groups,
+                          size: 16,
+                          color: palette.linkAccent,
+                        ),
+                        label: Text(
+                          'Todos los alumnos (${studentRecipients.length}, sin docentes)',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        backgroundColor: palette.primary.withValues(
+                          alpha: 0.14,
+                        ),
+                        deleteIcon: const Icon(Icons.close, size: 15),
+                        onDeleted: _submitting
+                            ? null
+                            : () => _toggleAllStudents(studentRecipients),
+                      ),
+                    for (final rec in visibleIndividualChips)
                       InputChip(
                         label: Text(
                           rec.roleLabel.isNotEmpty
@@ -324,13 +418,13 @@ class _MensajeriaComposePanelState
               ),
               const SizedBox(height: 8),
               Container(
-                constraints: const BoxConstraints(maxHeight: 165),
+                constraints: const BoxConstraints(maxHeight: 190),
                 decoration: BoxDecoration(
                   color: palette.cardBackground,
                   borderRadius: BorderRadius.circular(2),
                   border: Border.all(color: palette.divider),
                 ),
-                child: filteredRecipients.isEmpty
+                child: totalListItems == 0
                     ? Padding(
                         padding: const EdgeInsets.all(12),
                         child: Text(
@@ -343,14 +437,75 @@ class _MensajeriaComposePanelState
                       )
                     : ListView.separated(
                         shrinkWrap: true,
-                        itemCount: filteredRecipients.length,
+                        itemCount: totalListItems,
                         separatorBuilder: (_, _) =>
                             Divider(height: 1, color: palette.divider),
                         itemBuilder: (context, index) {
-                          final rec = filteredRecipients[index];
-                          final selected = _selectedRecipients.any(
-                            (s) => s.uniqueKey == rec.uniqueKey,
-                          );
+                          if (showAllStudentsRow &&
+                              index == allStudentsInsertIndex) {
+                            return InkWell(
+                              onTap: _submitting
+                                  ? null
+                                  : () => _toggleAllStudents(studentRecipients),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 7,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      allStudentsSelected
+                                          ? Icons.check_box
+                                          : someStudentsSelected
+                                          ? Icons.indeterminate_check_box
+                                          : Icons.check_box_outline_blank,
+                                      size: 18,
+                                      color:
+                                          (allStudentsSelected ||
+                                              someStudentsSelected)
+                                          ? palette.primary
+                                          : palette.textMuted,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Icon(
+                                      Icons.groups,
+                                      size: 16,
+                                      color: palette.linkAccent,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Todos los alumnos',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: allStudentsSelected
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
+                                          color: palette.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      'Sin docentes (${studentRecipients.length})',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: palette.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }
+
+                          final recIndex =
+                              showAllStudentsRow &&
+                                  index > allStudentsInsertIndex
+                              ? index - 1
+                              : index;
+                          final rec = filteredRecipients[recIndex];
+                          final selected = selectedKeys.contains(rec.uniqueKey);
                           final isTutor =
                               rec.contactType == 'tutor' ||
                               rec.contactType == 'tutores';

@@ -5,7 +5,43 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ---
 
-## [Unreleased]
+## [0.4.0] - 2026-12-16
+
+### Added
+- **Fase 13 — Integración completa con MIeL Histórico (`mielhistorico.unlam.edu.ar`):**
+  - Índice dinámico de períodos archivados (`historico_index_parser.dart`) con caché local de 24 horas y detección automática de cuatrimestres e ingresos efectivamente cursados (`historicoDiscoveryProvider`, caché de 7 días por cuenta y corte temprano).
+  - Selector compacto agrupado por año en formato cajitas (`Cursos 2025:`, `1C 2025 (7)`, etc.) desde el botón **MIeL Histórico** de la barra lateral y desde `Cambiar período` en el banner superior.
+  - Aislamiento completo por período (`DioMielClient.createForHistoricalTerm`, `CookieJar` independiente para evitar colisiones en `path=/`, soporte `/forov2/` con fallback automático a `/foro/` en instancias antiguas, caché SQLite con prefijo `historico:{termId}:` y vaciado al cerrar sesión o cambiar de cuenta).
+  - Protección anti-bloqueo con diálogo bajo demanda para ingresar contraseñas históricas en memoria (`historico_password_dialog.dart`) y navegación completa en **modo solo lectura** (`Contenidos`, `Portafolio`, `Mensajería`, `Foros`, `Evaluación`, `Encuestas` y `Autoguía`).
+  - Respaldo offline masivo de materias históricas guardado en `Respaldos/Historico/{TERM}/`.
+- **Apertura directa de PDFs y consignas según sistema operativo (`file_download_service.dart`, `module_state_views.dart`, `contenidos_view.dart`, `mensajeria_view.dart`, `portafolio_view.dart`, `foro_view.dart`, `MainActivity.kt`):**
+  - Al hacer clic en un PDF en Contenidos, Mensajería, Portafolio o Foros (así como en consignas y devoluciones de Portafolio), ahora se ofrece elegir entre **Abrir** directamente con el visor nativo del sistema operativo (`xdg-open` en Linux, `start` en Windows, `open` en macOS, `Intent.ACTION_VIEW` vía `FileProvider` en Android) usando caché temporal sin ensuciar `Descargas`, o **Descargar archivo** de forma permanente en `Descargas/LibreMIeL`.
+- **Mensajería — Selección rápida de todos los alumnos (sin docentes):**
+  - Se incorporó el botón check **Todos los alumnos** (`Sin docentes (N)`) junto a **Todos los tutores** en el redactor de Mensajería (`mensajeria_composer.dart`), seleccionando a todos los compañeros con un clic y excluyendo a docentes/tutores, con chip compacto de resumen y documentación en `README.md` y sitio web de presentación (`packaging/web/index.html`).
+- **Sitio web de descargas (`packaging/web/`):** actualización de la captura de escritorio en vivo, tarjeta de **MIeL Histórico integrado** y reorganización de la sección *Próximamente*.
+
+### Changed
+- **Panel de Ajustes reorganizado, adaptado a móvil y valores predeterminados (`settings_screen.dart`, `app_providers.dart`, `app_database.dart`):**
+  - Se eliminó la sección de **Sincronización** (la frecuencia de comprobación queda predeterminada en 15 minutos y el monitoreo de evaluaciones habilitado por defecto).
+  - Se habilitó el **Modo sin conexión** de forma predeterminada para nuevas sesiones/instalaciones.
+  - Se reordenaron todas las opciones en 5 bloques claros con encabezados iconográficos y diseño responsivo adaptado para pantallas móviles Android (*Navegación y lectura*, *Notificaciones en foros*, *Modo sin conexión y almacenamiento*, *Sistema y actualizaciones* y *Cuenta y sesión*).
+- **Barra lateral izquierda y cabecera simplificadas (`home_shell.dart`):**
+  - Se eliminó el botón redundante **Materias Activas** (y el encabezado *Utilidades*) de la barra lateral en todas las pestañas, manteniendo el acceso directo de la casita en la barra de navegación superior.
+  - La sección **Funcionalidades** (*Ajustes*, *Notificaciones*, *Respaldo offline* y *MIeL Histórico*) ahora permanece siempre visible en la barra lateral incluso al navegar dentro de módulos.
+  - Se eliminaron los botones redundantes de **Sincronizar** y **Ajustes** de la esquina superior derecha de la barra verde (la recarga y el menú lateral ya cubren esas acciones).
+  - En pantallas móviles, los *breadcrumbs* de módulo se muestran en una sub-barra dedicada para evitar desbordes horizontales.
+- **Respaldo offline rediseñado (`bulk_download_sheet.dart`, `navigation_history_entry.dart`):** pasó de ser un diálogo modal angosto a una vista completa integrada en la ventana (`BulkDownloadScreen`) con layout responsivo de 2 columnas en escritorio, filtro rápido de materias, toggles planos, pills de formatos de foro, resumen en vivo y tablero de progreso con estética nativa de LibreMIeL.
+
+### Fixed
+- **Descargas en Android (`file_download_service.dart`, `MainActivity.kt`):** las descargas ahora se almacenan en la carpeta pública `Descargas/LibreMIeL` con opción de abrir la carpeta directamente.
+- **Instancia única y repintado en Linux/Wayland (`my_application.cc`, `libremiel.desktop`, `desktop_tray_service.dart`):** se removió `G_APPLICATION_NON_UNIQUE` para evitar procesos e íconos duplicados en bandeja (CachyOS / Linux) al volver a lanzar la aplicación desde el buscador, y se agregó un repintado forzado de `FlView` al restaurar/mapear la ventana oculta para evitar pantalla negra hasta moverla en Wayland/KWin.
+- **Latencia HTTP y apertura de pestañas (`miel_client.dart`, `sync_engine.dart`, `module_providers.dart`, `app_database.dart`, `offline_media_service.dart`):**
+  - Se optimizó el pool HTTP persistente (`idleTimeout` de `90s`, `connectTimeout` de `4s`, `receiveTimeout` de `15s`, reintento rápido en `150ms` ante SYN descartados o sockets keep-alive cerrados por MIeL) junto a telemetría de latencia por petición (`MielHttpRequestMetric`) y precalentamiento de caché de sesión desde `SyncEngine`.
+  - Se implementó cola secuencial priorizada (`high` para navegación interactiva sobre `normal` para avatares y `low` para sincronización/precarga), consulta SQL `SUM(size_bytes)` sin cargar HTML en memoria y conteo asíncrono de caché de medios.
+- **Ubicación de la base SQLite fuera de Documentos (`database_location.dart`, `app_database.dart`):** en escritorio los archivos `libremiel.sqlite`, `-wal` y `-shm` ahora se guardan en `<carpeta_instalación>/db` cuando es escribible (p. ej. Windows en otro disco como `D:\LibreMIeL`) o en `<applicationSupportDirectory>/db` si la carpeta es de solo lectura (`/opt/libremiel`, `Program Files`, macOS `.app`), migrando y limpiando automáticamente los archivos heredados de `Documentos`.
+- **Renderizado HTML y tablas en Mensajería y Foros (`miel_rich_text.dart`):** soporte nativo para `<table>` (incluyendo tablas pegadas desde planillas sin `<th>`), listas ordenadas/desordenadas, bloques `<pre><code>`, `<blockquote>`, encabezados `h1`–`h6`, `<hr>`, tachado y estilos inline bajo `SelectionArea`.
+- **Materias de final y detalle de mesa (`interno_parser.dart`, `curso_detalles_parser.dart`, `miel_home_view.dart`):** se corrigió el parseo de comisiones con espacios (p. ej. `3659 - Com: MESA: 900123-B - Alumno/a`, que antes quedaba truncado en `Com: MESA:`) y se agregó soporte para mostrar **Día y horario** en el modal de detalle (`⋮`).
+- **Tarjetas de materias responsivas y normalización de títulos (`miel_home_view.dart`, `text_normalizer.dart`, `miel_theme.dart`):** se amplió proporcionalmente la columna de título en escritorio (`320–460px`) para evitar saltos de línea innecesarios en nombres largos, se apila la tarjeta automáticamente en ventanas angostas (`< 768px`) para mantener todas las herramientas en una sola fila y se normalizan títulos en MAYÚSCULAS sostenidas a formato título en español (preservando números romanos y siglas).
 
 ## [0.3.0] - 2026-11-25
 

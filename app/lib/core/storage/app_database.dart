@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import '../models/miel_models.dart';
+import 'database_location.dart';
 
 part 'app_database.g.dart';
 
@@ -154,6 +155,9 @@ class SettingKeys {
   static const String mielOutageDetectedAt = 'miel_outage_detected_at';
   static const String uiZoomScale = 'ui_zoom_scale';
   static const String showBrowserNavControls = 'show_browser_nav_controls';
+  static const String historicoIndexHtml = 'historico_index_html';
+  static const String historicoIndexFetchedAt = 'historico_index_fetched_at';
+  static const String historicoDiscoveryJson = 'historico_discovery_json';
 }
 
 /// Configura SQLite en modo WAL y con `busy_timeout` para permitir acceso
@@ -181,6 +185,7 @@ class AppDatabase extends _$AppDatabase {
             driftDatabase(
               name: 'libremiel',
               native: const DriftNativeOptions(
+                databaseDirectory: defaultLibreMielDatabaseDirectory,
                 shareAcrossIsolates: true,
                 setup: _configureSqliteConnection,
               ),
@@ -391,15 +396,20 @@ class AppDatabase extends _$AppDatabase {
     MielSubjectBadgeSummary summary,
     DateTime syncedAt,
   ) async {
+    final trimmedName = summary.name.trim();
+    final trimmedSubjectCode = summary.subjectCode.trim();
+    final trimmedCommissionCode = summary.commissionCode.trim();
+    final trimmedRoleLabel = summary.roleLabel.trim();
+
     final existing = await getSubject(summary.idComision);
     if (existing == null) {
       await into(subjects).insert(
         SubjectsCompanion.insert(
           idComision: summary.idComision,
-          name: summary.name,
-          subjectCode: Value(summary.subjectCode),
-          commissionCode: Value(summary.commissionCode),
-          roleLabel: Value(summary.roleLabel),
+          name: trimmedName,
+          subjectCode: Value(trimmedSubjectCode),
+          commissionCode: Value(trimmedCommissionCode),
+          roleLabel: Value(trimmedRoleLabel),
           isHiddenInMiel: Value(summary.isHidden),
           muted: Value(summary.isHidden),
           hasContenidos: Value(summary.hasContenidos),
@@ -421,10 +431,10 @@ class AppDatabase extends _$AppDatabase {
         subjects,
       )..where((t) => t.idComision.equals(summary.idComision))).write(
         SubjectsCompanion(
-          name: Value(summary.name),
-          subjectCode: Value(summary.subjectCode),
-          commissionCode: Value(summary.commissionCode),
-          roleLabel: Value(summary.roleLabel),
+          name: Value(trimmedName),
+          subjectCode: Value(trimmedSubjectCode),
+          commissionCode: Value(trimmedCommissionCode),
+          roleLabel: Value(trimmedRoleLabel),
           isHiddenInMiel: Value(summary.isHidden),
           hasContenidos: Value(summary.hasContenidos),
           hasAutoguia: Value(summary.hasAutoguia),
@@ -740,6 +750,7 @@ class AppDatabase extends _$AppDatabase {
               SettingKeys.lastCycle1At,
               SettingKeys.lastCycle2At,
               SettingKeys.accountPausedReason,
+              SettingKeys.historicoDiscoveryJson,
             ]),
           ))
           .go();
@@ -889,12 +900,11 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<int> getOfflineCacheTotalBytes() async {
-    final rows = await select(offlinePageCache).get();
-    var total = 0;
-    for (final r in rows) {
-      total += r.sizeBytes.toInt();
-    }
-    return total;
+    final sumExpr = offlinePageCache.sizeBytes.sum();
+    final row = await (selectOnly(
+      offlinePageCache,
+    )..addColumns([sumExpr])).getSingle();
+    return row.read(sumExpr)?.toInt() ?? 0;
   }
 
   Future<void> clearOfflineCache() async {
@@ -910,21 +920,30 @@ class AppDatabase extends _$AppDatabase {
     var total = await getOfflineCacheTotalBytes();
     if (total <= maxBytes) return;
 
-    final entries = await (select(
-      offlinePageCache,
-    )..orderBy([(t) => OrderingTerm.asc(t.lastAccessedAt)])).get();
+    final entries =
+        await (selectOnly(offlinePageCache)
+              ..addColumns([
+                offlinePageCache.cacheKey,
+                offlinePageCache.sizeBytes,
+              ])
+              ..orderBy([OrderingTerm.asc(offlinePageCache.lastAccessedAt)]))
+            .get();
 
-    for (final entry in entries) {
+    for (final row in entries) {
       if (total <= maxBytes) break;
+      final key = row.read(offlinePageCache.cacheKey);
+      final size = row.read(offlinePageCache.sizeBytes)?.toInt() ?? 0;
+      if (key == null) continue;
       await (delete(
         offlinePageCache,
-      )..where((t) => t.cacheKey.equals(entry.cacheKey))).go();
-      total -= entry.sizeBytes.toInt();
+      )..where((t) => t.cacheKey.equals(key))).go();
+      total -= size;
     }
   }
 
   Future<bool> getOfflineModeEnabled() async {
-    return (await getSetting(SettingKeys.offlineModeEnabled)) == 'true';
+    final raw = await getSetting(SettingKeys.offlineModeEnabled);
+    return raw != 'false';
   }
 
   Future<bool> getOfflinePrefetchSafeModules() async {
