@@ -18,6 +18,9 @@ import '../../platform/android_widget_service.dart';
 import '../../platform/notification_service.dart';
 import '../../platform/updater/updater_controller.dart';
 import '../feed/feed_screen.dart';
+import '../historico/historico_home_view.dart';
+import '../historico/historico_providers.dart';
+import '../historico/historico_widgets.dart';
 import '../modules/module_providers.dart';
 import '../modules/module_reader_host.dart';
 import '../modules/module_sections.dart';
@@ -334,6 +337,37 @@ class _HomeShellState extends ConsumerState<HomeShell>
     _navigateTo(const NavigationHistoryEntry.ajustes());
   }
 
+  void _goRespaldo({String? initialSubjectId, String? historicoTermId}) {
+    _navigateTo(
+      NavigationHistoryEntry.respaldo(
+        subjectId: initialSubjectId,
+        historicoTermId: historicoTermId,
+      ),
+    );
+  }
+
+  void _goHistoricoTerm(MielHistoricalTerm term) {
+    _navigateTo(NavigationHistoryEntry.historico(termId: term.termId));
+    unawaited(ref.read(historicoSessionsProvider.notifier).loadTerm(term));
+  }
+
+  Future<void> _openHistoricoSelector() async {
+    _closeDrawerIfOpen();
+    final activeTerm = ref.read(activeHistoricoTermProvider);
+    final result = await showHistoricoTermSelector(
+      context,
+      activeTermId: activeTerm?.termId,
+    );
+    if (!mounted || result == null) return;
+    if (result.returnToCurrent) {
+      _goHome();
+      return;
+    }
+    if (result.term != null) {
+      _goHistoricoTerm(result.term!);
+    }
+  }
+
   void _openUserProfile(AppSessionState session, List<Subject> subjects) {
     _goAjustes(initialTab: MielProfileTab.datosPersonales);
   }
@@ -344,6 +378,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
     String? foroTopicId,
     PortfolioPractice? portafolioPractice,
     MensajeriaViewRouteState? mensajeriaState,
+    String? historicoTermId,
   }) {
     _moduleSectionNavTick++;
     _navigateTo(
@@ -354,6 +389,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
         foroTopicId: tool == MielToolKind.foro ? foroTopicId : null,
         portafolioPractice: portafolioPractice,
         mensajeriaState: mensajeriaState ?? const MensajeriaViewRouteState(),
+        historicoTermId: historicoTermId,
       ),
     );
   }
@@ -418,6 +454,13 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final historyState = ref.watch(navigationHistoryProvider);
     final currentEntry = historyState.current;
     final findState = ref.watch(browserFindProvider);
+    final activeHistoricoTerm = ref.watch(activeHistoricoTermProvider);
+    final activeHistoricoState = activeHistoricoTerm != null
+        ? ref.watch(historicoTermStateProvider(activeHistoricoTerm.termId))
+        : null;
+    final effectiveSubjects = currentEntry.isHistorical
+        ? (activeHistoricoState?.subjects ?? const <Subject>[])
+        : subjects;
 
     final width = MediaQuery.sizeOf(context).width;
     final hasDesktopSidebar = width > 992;
@@ -426,7 +469,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
     Subject? activeSubject;
     if (currentEntry.section == BrowserShellSection.module &&
         currentEntry.subjectId != null) {
-      activeSubject = subjects
+      activeSubject = effectiveSubjects
           .where((s) => s.idComision == currentEntry.subjectId)
           .firstOrNull;
     }
@@ -434,7 +477,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final effectiveSection =
         (currentEntry.section == BrowserShellSection.module &&
             activeSubject == null)
-        ? BrowserShellSection.home
+        ? (currentEntry.isHistorical
+              ? BrowserShellSection.historico
+              : BrowserShellSection.home)
         : currentEntry.section;
 
     final activeTool = currentEntry.tool;
@@ -447,10 +492,12 @@ class _HomeShellState extends ConsumerState<HomeShell>
       activeTool: activeTool,
       activeModuleSectionIndex: activeModuleSectionIndex,
       activeForoTopicId: activeForoTopicId,
+      activeHistoricoTerm: activeHistoricoTerm,
       unreadAlertsCount: unreadCount,
-      onSelectHome: _goHome,
+      openWebUrl: currentEntry.canonicalMielUrl(),
       onSelectNovedades: _goNovedades,
       onSelectAjustes: _goAjustes,
+      onOpenHistoricoSelector: _openHistoricoSelector,
       onSelectModuleSection: _selectModuleSection,
       onSelectForoTopic: (topicId) {
         _navigateTo(
@@ -462,8 +509,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
         );
       },
       onOpenBulkDownload: () {
-        _closeDrawerIfOpen();
-        showBulkDownloadDialog(context, initialSubject: activeSubject);
+        _goRespaldo(
+          initialSubjectId: activeSubject?.idComision,
+          historicoTermId: activeHistoricoTerm?.termId,
+        );
       },
       onOpenExternal: _openExternal,
     );
@@ -472,6 +521,26 @@ class _HomeShellState extends ConsumerState<HomeShell>
       BrowserShellSection.home => MielHomeView(
         onOpenModule: _openModule,
         onOpenNotifications: _goNovedades,
+        scrollController: _contentScrollController,
+        inPageFindQuery: findState.query,
+      ),
+      BrowserShellSection.historico => HistoricoHomeView(
+        term:
+            activeHistoricoTerm ??
+            MielHistoricalTerm(
+              termId: currentEntry.historicoTermId ?? '1C2026',
+              label: currentEntry.historicoTermId ?? 'MIeL Histórico',
+              shortLabel: currentEntry.historicoTermId ?? 'MIeL Histórico',
+              groupTitle: 'MIeL Histórico',
+              baseUrl: currentEntry.effectiveBaseUrl,
+            ),
+        onOpenModule: (subject, tool) => _openModule(
+          subject,
+          tool,
+          historicoTermId:
+              activeHistoricoTerm?.termId ?? currentEntry.historicoTermId,
+        ),
+        onChangeTerm: _openHistoricoSelector,
         scrollController: _contentScrollController,
         inPageFindQuery: findState.query,
       ),
@@ -484,6 +553,11 @@ class _HomeShellState extends ConsumerState<HomeShell>
       BrowserShellSection.ajustes => SettingsScreen(
         initialTab: _settingsInitialTab,
         onGoHome: _goHome,
+      ),
+      BrowserShellSection.respaldo => BulkDownloadScreen(
+        initialSubjectId: currentEntry.subjectId,
+        historicoTermId: currentEntry.historicoTermId,
+        scrollController: _contentScrollController,
       ),
       BrowserShellSection.module => ModuleReaderHost(
         subject: activeSubject!,
@@ -520,6 +594,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
         inPageFindQuery: findState.query,
         nativeSearchFocusNode: _nativeSearchFocusNode,
         findFocusTick: _findFocusTick,
+        readOnly: currentEntry.isHistorical,
+        baseUrl: currentEntry.effectiveBaseUrl,
       ),
     };
 
@@ -571,14 +647,18 @@ class _HomeShellState extends ConsumerState<HomeShell>
               hasDesktopSidebar: hasDesktopSidebar,
               section: effectiveSection,
               session: session,
-              subjects: subjects,
+              subjects: effectiveSubjects,
               activeSubject: activeSubject,
               activeTool: activeTool,
+              activeHistoricoTerm: activeHistoricoTerm,
               unreadAlertsCount: unreadCount,
               canGoBack: historyState.canGoBack,
               canGoForward: historyState.canGoForward,
               onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
               onGoHome: _goHome,
+              onGoHistoricoHome: activeHistoricoTerm != null
+                  ? () => _goHistoricoTerm(activeHistoricoTerm)
+                  : null,
               onGoNovedades: _goNovedades,
               onGoBack: _goBack,
               onGoForward: _goForward,
@@ -592,25 +672,35 @@ class _HomeShellState extends ConsumerState<HomeShell>
                     : (tools.isNotEmpty
                           ? tools.first
                           : MielToolKind.contenidos);
-                _openModule(subject, nextTool);
+                _openModule(
+                  subject,
+                  nextTool,
+                  historicoTermId: activeHistoricoTerm?.termId,
+                );
               },
               onSelectTool: (tool) {
                 if (activeSubject != null) {
-                  _openModule(activeSubject, tool);
+                  _openModule(
+                    activeSubject,
+                    tool,
+                    historicoTermId: activeHistoricoTerm?.termId,
+                  );
                 }
               },
-              onSyncNow: () => ref
-                  .read(appSessionProvider.notifier)
-                  .syncNow(includeCycle2: true),
               onToggleTheme: () => ref
                   .read(appSessionProvider.notifier)
                   .toggleThemeMode(Theme.of(context).brightness),
-              onGoAjustes: () =>
-                  _goAjustes(initialTab: MielProfileTab.ajustesLibreMiel),
               onLogout: () => ref.read(appSessionProvider.notifier).logout(),
             ),
 
             const MielStatusBanner(),
+
+            if (activeHistoricoTerm != null)
+              HistoricoContextBanner(
+                term: activeHistoricoTerm,
+                onChangeTerm: _openHistoricoSelector,
+                onReturnToCurrentMiel: _goHome,
+              ),
 
             if (session.authPausedReason != null)
               Container(
@@ -757,11 +847,13 @@ class _MielDoubleHeader extends StatelessWidget {
     required this.subjects,
     required this.activeSubject,
     required this.activeTool,
+    required this.activeHistoricoTerm,
     required this.unreadAlertsCount,
     required this.canGoBack,
     required this.canGoForward,
     required this.onOpenDrawer,
     required this.onGoHome,
+    required this.onGoHistoricoHome,
     required this.onGoNovedades,
     required this.onGoBack,
     required this.onGoForward,
@@ -769,9 +861,7 @@ class _MielDoubleHeader extends StatelessWidget {
     required this.onOpenProfile,
     required this.onSelectSubject,
     required this.onSelectTool,
-    required this.onSyncNow,
     required this.onToggleTheme,
-    required this.onGoAjustes,
     required this.onLogout,
   });
 
@@ -782,11 +872,13 @@ class _MielDoubleHeader extends StatelessWidget {
   final List<Subject> subjects;
   final Subject? activeSubject;
   final MielToolKind activeTool;
+  final MielHistoricalTerm? activeHistoricoTerm;
   final int unreadAlertsCount;
   final bool canGoBack;
   final bool canGoForward;
   final VoidCallback onOpenDrawer;
   final VoidCallback onGoHome;
+  final VoidCallback? onGoHistoricoHome;
   final VoidCallback onGoNovedades;
   final VoidCallback onGoBack;
   final VoidCallback onGoForward;
@@ -794,9 +886,7 @@ class _MielDoubleHeader extends StatelessWidget {
   final VoidCallback onOpenProfile;
   final ValueChanged<Subject> onSelectSubject;
   final ValueChanged<MielToolKind> onSelectTool;
-  final VoidCallback onSyncNow;
   final VoidCallback onToggleTheme;
-  final VoidCallback onGoAjustes;
   final VoidCallback onLogout;
 
   @override
@@ -870,131 +960,224 @@ class _MielDoubleHeader extends StatelessWidget {
           ),
         ),
 
-        // Fila 2: Barra verde esmeralda #menu-principal (40px) con sombra w3-card-2
-        Container(
-          height: 40,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: palette.primary,
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x29000000),
-                blurRadius: 4,
-                offset: Offset(0, 2),
-              ),
-            ],
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Row(
-            children: [
-              // Izquierda: menú móvil + home + breadcrumbs / "Menú principal"
-              if (!hasDesktopSidebar)
-                _NavIconAction(
-                  tooltip: 'Menú lateral',
-                  icon: Icons.menu,
-                  onTap: onOpenDrawer,
-                ),
-              if (session.showBrowserNavControls) ...[
-                _NavIconAction(
-                  tooltip: canGoBack
-                      ? 'Atrás (Alt+← / Mouse 4)'
-                      : 'Atrás (deshabilitado)',
-                  icon: Icons.arrow_back,
-                  onTap: canGoBack ? onGoBack : null,
-                ),
-                _NavIconAction(
-                  tooltip: canGoForward
-                      ? 'Adelante (Alt+→ / Mouse 5)'
-                      : 'Adelante (deshabilitado)',
-                  icon: Icons.arrow_forward,
-                  onTap: canGoForward ? onGoForward : null,
-                ),
-                _NavIconAction(
-                  tooltip: 'Recargar (F5 / Ctrl+R) [Shift = bypass caché]',
-                  icon: Icons.refresh,
-                  onTap: () => onReload(forceLive: false),
-                ),
-              ],
-              _NavIconAction(
-                tooltip: 'Menú principal (Materias activas)',
-                icon: Icons.home,
-                onTap: onGoHome,
-              ),
-              if (section == BrowserShellSection.module &&
-                  activeSubject != null) ...[
-                _SubjectBreadcrumbDropdown(
-                  activeSubject: activeSubject!,
-                  subjects: subjects,
-                  maxWidth: isMobileHeader ? 150 : 280,
-                  onSelected: onSelectSubject,
-                ),
-                _ToolBreadcrumbDropdown(
-                  activeTool: activeTool,
-                  availableTools: activeSubject!.enabledTools,
-                  onSelected: onSelectTool,
-                ),
-              ] else if (!isMobileHeader) ...[
-                _NavTextAction(
-                  label: switch (section) {
-                    BrowserShellSection.home => 'Menú principal',
-                    BrowserShellSection.novedades => 'Notificaciones',
-                    BrowserShellSection.ajustes => 'Menú principal',
-                    BrowserShellSection.module => 'Menú principal',
-                  },
-                  onTap: onGoHome,
-                ),
-              ],
+        // Fila 2: Barra verde esmeralda #menu-principal con soporte responsivo
+        // (en móvil/angosto separa los breadcrumbs de materia y módulo en una
+        // sub-barra dedicada para evitar desbordes y mantener visibles los
+        // controles de navegación y cuenta).
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final barWidth = constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : MediaQuery.sizeOf(context).width;
+            final showModuleBreadcrumbs =
+                section == BrowserShellSection.module && activeSubject != null;
+            final stackModuleBreadcrumbs =
+                showModuleBreadcrumbs && (isMobileHeader || barWidth < 720);
 
-              const Spacer(),
+            final leftButtonCount =
+                (!hasDesktopSidebar ? 1 : 0) +
+                (session.showBrowserNavControls ? 3 : 0) +
+                1; // home
+            final rightButtonCount = 1 + (isMobileHeader ? 2 : 0);
+            final totalIconButtons = leftButtonCount + rightButtonCount;
+            final horizontalPad = barWidth < 340 ? 4.0 : 6.0;
+            final iconWidth =
+                (stackModuleBreadcrumbs || !showModuleBreadcrumbs) &&
+                    totalIconButtons > 0
+                ? ((barWidth - horizontalPad * 2) / totalIconButtons).clamp(
+                    28.0,
+                    40.0,
+                  )
+                : 40.0;
+            final iconSize = iconWidth < 34 ? 18.0 : 21.0;
 
-              // Derecha: Sincronizar + Campana de notificaciones + Contraste claro/oscuro + Ajustes (+ Usuario/Salir en móvil)
-              if (session.isSyncing)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10),
-                  child: SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
+            return Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: palette.primary,
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x29000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 40,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+                      child: Row(
+                        children: [
+                          // Izquierda: menú móvil + navegación + home + breadcrumbs (escritorio)
+                          if (!hasDesktopSidebar)
+                            _NavIconAction(
+                              tooltip: 'Menú lateral',
+                              icon: Icons.menu,
+                              width: iconWidth,
+                              iconSize: iconSize,
+                              onTap: onOpenDrawer,
+                            ),
+                          if (session.showBrowserNavControls) ...[
+                            _NavIconAction(
+                              tooltip: canGoBack
+                                  ? 'Atrás (Alt+← / Mouse 4)'
+                                  : 'Atrás (deshabilitado)',
+                              icon: Icons.arrow_back,
+                              width: iconWidth,
+                              iconSize: iconSize,
+                              onTap: canGoBack ? onGoBack : null,
+                            ),
+                            _NavIconAction(
+                              tooltip: canGoForward
+                                  ? 'Adelante (Alt+→ / Mouse 5)'
+                                  : 'Adelante (deshabilitado)',
+                              icon: Icons.arrow_forward,
+                              width: iconWidth,
+                              iconSize: iconSize,
+                              onTap: canGoForward ? onGoForward : null,
+                            ),
+                            _NavIconAction(
+                              tooltip: 'Recargar (F5 / Ctrl+R) [Shift = bypass caché]',
+                              icon: Icons.refresh,
+                              width: iconWidth,
+                              iconSize: iconSize,
+                              onTap: () => onReload(forceLive: false),
+                            ),
+                          ],
+                          _NavIconAction(
+                            tooltip: 'Menú principal (Materias activas)',
+                            icon: Icons.home,
+                            width: iconWidth,
+                            iconSize: iconSize,
+                            onTap: onGoHome,
+                          ),
+                          Expanded(
+                            child: Row(
+                              children: [
+                                if (showModuleBreadcrumbs &&
+                                    !stackModuleBreadcrumbs) ...[
+                                  Flexible(
+                                    child: _SubjectBreadcrumbDropdown(
+                                      activeSubject: activeSubject!,
+                                      subjects: subjects,
+                                      maxWidth: 280,
+                                      onSelected: onSelectSubject,
+                                    ),
+                                  ),
+                                  _ToolBreadcrumbDropdown(
+                                    activeTool: activeTool,
+                                    availableTools: activeSubject!.enabledTools,
+                                    onSelected: onSelectTool,
+                                  ),
+                                ] else if (!showModuleBreadcrumbs &&
+                                    !isMobileHeader) ...[
+                                  _NavTextAction(
+                                    label: switch (section) {
+                                      BrowserShellSection.home =>
+                                        'Menú principal',
+                                      BrowserShellSection.historico =>
+                                        activeHistoricoTerm != null
+                                            ? 'MIeL Histórico · ${activeHistoricoTerm!.displayShortLabel}'
+                                            : 'MIeL Histórico',
+                                      BrowserShellSection.novedades =>
+                                        'Notificaciones',
+                                      BrowserShellSection.ajustes =>
+                                        'Menú principal',
+                                      BrowserShellSection.respaldo =>
+                                        activeHistoricoTerm != null
+                                            ? 'Respaldo · ${activeHistoricoTerm!.displayShortLabel}'
+                                            : 'Respaldo offline',
+                                      BrowserShellSection.module =>
+                                        'Menú principal',
+                                    },
+                                    onTap:
+                                        (section ==
+                                                    BrowserShellSection
+                                                        .historico ||
+                                                activeHistoricoTerm != null) &&
+                                            onGoHistoricoHome != null
+                                        ? onGoHistoricoHome!
+                                        : onGoHome,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+
+                          // Derecha: Contraste claro/oscuro (+ Usuario/Salir en móvil)
+                          _NavIconAction(
+                            tooltip: 'Cambiar modo claro / oscuro',
+                            icon: Icons.brightness_4,
+                            width: iconWidth,
+                            iconSize: iconSize,
+                            onTap: onToggleTheme,
+                          ),
+
+                          if (isMobileHeader) ...[
+                            _NavIconAction(
+                              tooltip: 'Mi perfil',
+                              icon: Icons.person,
+                              width: iconWidth,
+                              iconSize: iconSize,
+                              onTap: onOpenProfile,
+                            ),
+                            _NavIconAction(
+                              tooltip: 'Cerrar sesión',
+                              icon: Icons.logout,
+                              width: iconWidth,
+                              iconSize: iconSize,
+                              onTap: onLogout,
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
-                )
-              else
-                _NavIconAction(
-                  tooltip: 'Sincronizar ahora',
-                  icon: Icons.sync,
-                  onTap: onSyncNow,
-                ),
-
-              _NavIconAction(
-                tooltip: 'Cambiar modo claro / oscuro',
-                icon: Icons.brightness_4,
-                onTap: onToggleTheme,
+                  if (stackModuleBreadcrumbs)
+                    Container(
+                      height: 36,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.14),
+                        border: const Border(
+                          top: BorderSide(color: Colors.white12, width: 1),
+                        ),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _SubjectBreadcrumbDropdown(
+                              activeSubject: activeSubject!,
+                              subjects: subjects,
+                              height: 36,
+                              onSelected: onSelectSubject,
+                            ),
+                          ),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: (barWidth * 0.44).clamp(108.0, 180.0),
+                            ),
+                            child: _ToolBreadcrumbDropdown(
+                              activeTool: activeTool,
+                              availableTools: activeSubject!.enabledTools,
+                              height: 36,
+                              onSelected: onSelectTool,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
               ),
-
-              _NavIconAction(
-                tooltip: 'Ajustes y perfil',
-                icon: Icons.settings,
-                onTap: onGoAjustes,
-              ),
-
-              if (isMobileHeader) ...[
-                _NavIconAction(
-                  tooltip: 'Mi perfil',
-                  icon: Icons.person,
-                  onTap: onOpenProfile,
-                ),
-                _NavIconAction(
-                  tooltip: 'Cerrar sesión',
-                  icon: Icons.logout,
-                  onTap: onLogout,
-                ),
-              ],
-            ],
-          ),
+            );
+          },
         ),
-        if (session.showBrowserNavControls && session.isSyncing)
+        if (session.isSyncing)
           LinearProgressIndicator(
             minHeight: 2,
             backgroundColor: palette.primary,
@@ -1215,11 +1398,19 @@ class _HoverableGreenNavTileState extends State<_HoverableGreenNavTile> {
 }
 
 class _NavIconAction extends StatelessWidget {
-  const _NavIconAction({required this.tooltip, required this.icon, this.onTap});
+  const _NavIconAction({
+    required this.tooltip,
+    required this.icon,
+    this.onTap,
+    this.width = 40,
+    this.iconSize = 21,
+  });
 
   final String tooltip;
   final IconData icon;
   final VoidCallback? onTap;
+  final double width;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -1228,10 +1419,10 @@ class _NavIconAction extends StatelessWidget {
       onTap: onTap,
       child: SizedBox(
         height: 40,
-        width: 40,
+        width: width,
         child: Icon(
           icon,
-          size: 21,
+          size: iconSize,
           color: onTap != null ? Colors.white : Colors.white38,
         ),
       ),
@@ -1270,13 +1461,15 @@ class _SubjectBreadcrumbDropdown extends StatelessWidget {
   const _SubjectBreadcrumbDropdown({
     required this.activeSubject,
     required this.subjects,
-    required this.maxWidth,
     required this.onSelected,
+    this.maxWidth,
+    this.height = 40,
   });
 
   final Subject activeSubject;
   final List<Subject> subjects;
-  final double maxWidth;
+  final double? maxWidth;
+  final double height;
   final ValueChanged<Subject> onSelected;
 
   @override
@@ -1285,11 +1478,42 @@ class _SubjectBreadcrumbDropdown extends StatelessWidget {
     final activeList = subjects.where((s) => !s.isEffectivelyHidden).toList();
     final itemsList = activeList.isNotEmpty ? activeList : subjects;
 
+    Widget trigger = SizedBox(
+      height: height,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                activeSubject.breadcrumbLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.left,
+                style: const TextStyle(color: Colors.white, fontSize: 13.5),
+              ),
+            ),
+            const SizedBox(width: 2),
+            const Icon(Icons.arrow_drop_down, size: 20, color: Colors.white),
+          ],
+        ),
+      ),
+    );
+
+    if (maxWidth != null) {
+      trigger = ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth!),
+        child: trigger,
+      );
+    }
+
     return _HoverableGreenNavTile(
       child: PopupMenuButton<String>(
         tooltip: 'Cambiar de materia',
         color: palette.dropdownBackground,
-        offset: const Offset(0, 40),
+        offset: Offset(0, height),
         onSelected: (id) {
           final found = itemsList.where((s) => s.idComision == id).firstOrNull;
           if (found != null) onSelected(found);
@@ -1310,39 +1534,7 @@ class _SubjectBreadcrumbDropdown extends StatelessWidget {
               ),
             ),
         ],
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxWidth),
-          child: SizedBox(
-            height: 40,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Flexible(
-                    child: Text(
-                      activeSubject.breadcrumbLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.left,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  const Icon(
-                    Icons.arrow_drop_down,
-                    size: 20,
-                    color: Colors.white,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+        child: trigger,
       ),
     );
   }
@@ -1353,10 +1545,12 @@ class _ToolBreadcrumbDropdown extends StatelessWidget {
     required this.activeTool,
     required this.availableTools,
     required this.onSelected,
+    this.height = 40,
   });
 
   final MielToolKind activeTool;
   final List<MielToolKind> availableTools;
+  final double height;
   final ValueChanged<MielToolKind> onSelected;
 
   @override
@@ -1368,7 +1562,7 @@ class _ToolBreadcrumbDropdown extends StatelessWidget {
       child: PopupMenuButton<MielToolKind>(
         tooltip: 'Cambiar de herramienta',
         color: palette.dropdownBackground,
-        offset: const Offset(0, 40),
+        offset: Offset(0, height),
         onSelected: onSelected,
         itemBuilder: (_) => [
           for (final t in options)
@@ -1393,15 +1587,19 @@ class _ToolBreadcrumbDropdown extends StatelessWidget {
             ),
         ],
         child: Container(
-          height: 40,
+          height: height,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           alignment: Alignment.center,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                activeTool.fullLabel,
-                style: const TextStyle(color: Colors.white, fontSize: 13.5),
+              Flexible(
+                child: Text(
+                  activeTool.fullLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                ),
               ),
               const SizedBox(width: 2),
               const Icon(Icons.arrow_drop_down, size: 20, color: Colors.white),
@@ -1421,10 +1619,12 @@ class _MielSidebar extends ConsumerWidget {
     required this.activeTool,
     required this.activeModuleSectionIndex,
     required this.activeForoTopicId,
+    required this.activeHistoricoTerm,
     required this.unreadAlertsCount,
-    required this.onSelectHome,
+    required this.openWebUrl,
     required this.onSelectNovedades,
     required this.onSelectAjustes,
+    required this.onOpenHistoricoSelector,
     required this.onSelectModuleSection,
     required this.onSelectForoTopic,
     required this.onOpenBulkDownload,
@@ -1436,10 +1636,12 @@ class _MielSidebar extends ConsumerWidget {
   final MielToolKind activeTool;
   final int activeModuleSectionIndex;
   final String? activeForoTopicId;
+  final MielHistoricalTerm? activeHistoricoTerm;
   final int unreadAlertsCount;
-  final VoidCallback onSelectHome;
+  final String openWebUrl;
   final VoidCallback onSelectNovedades;
   final VoidCallback onSelectAjustes;
+  final VoidCallback onOpenHistoricoSelector;
   final VoidCallback onOpenBulkDownload;
   final ValueChanged<int> onSelectModuleSection;
   final ValueChanged<String?> onSelectForoTopic;
@@ -1448,47 +1650,56 @@ class _MielSidebar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = MielPalette.of(context);
+    final isHistorical = activeHistoricoTerm != null;
+    final isInModule =
+        section == BrowserShellSection.module && activeSubject != null;
 
-    // Dentro de un módulo (Fase 2), el sidebar replica el sub-menú del módulo en MIeL
-    if (section == BrowserShellSection.module && activeSubject != null) {
-      final items = mielSectionsForTool(activeTool);
+    final moduleItems = isInModule ? mielSectionsForTool(activeTool) : const [];
 
-      // En Foros, listar los temas abiertos de la materia (en vivo o desde caché local)
-      final liveForoTopics = activeTool == MielToolKind.foro
-          ? (ref.watch(foroTemasProvider(activeSubject!.idComision)).value ??
-                const <ForumTopicSummary>[])
-          : const <ForumTopicSummary>[];
-      final cachedForoTopics =
-          (activeTool == MielToolKind.foro && liveForoTopics.isEmpty)
-          ? (ref
-                    .watch(
-                      subjectSnapshotsProvider((
-                        idComision: activeSubject!.idComision,
-                        module: 'foro_temas',
-                      )),
-                    )
-                    .value ??
-                const <SnapshotEntry>[])
-          : const <SnapshotEntry>[];
+    // En Foros, listar los temas abiertos de la materia (en vivo; desde caché SQLite solo en MIeL actual)
+    final liveForoTopics = isInModule && activeTool == MielToolKind.foro
+        ? (ref.watch(foroTemasProvider(activeSubject!.idComision)).value ??
+              const <ForumTopicSummary>[])
+        : const <ForumTopicSummary>[];
+    final cachedForoTopics =
+        (!isHistorical &&
+            isInModule &&
+            activeTool == MielToolKind.foro &&
+            liveForoTopics.isEmpty)
+        ? (ref
+                  .watch(
+                    subjectSnapshotsProvider((
+                      idComision: activeSubject!.idComision,
+                      module: 'foro_temas',
+                    )),
+                  )
+                  .value ??
+              const <SnapshotEntry>[])
+        : const <SnapshotEntry>[];
 
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            children: [
+              if (isInModule) ...[
                 _SidebarHeading(title: activeTool.fullLabel, palette: palette),
                 const SizedBox(height: 6),
-                for (var i = 0; i < items.length; i++)
-                  _SidebarItem(
-                    icon: items[i].icon,
-                    label: items[i].label,
-                    selected:
-                        i == activeModuleSectionIndex &&
-                        activeForoTopicId == null,
-                    onTap: () => onSelectModuleSection(i),
-                  ),
+                for (var i = 0; i < moduleItems.length; i++)
+                  if (!isHistorical ||
+                      !(activeTool == MielToolKind.mensajeria &&
+                          (moduleItems[i].id == 'nuevo' ||
+                              moduleItems[i].id == 'borradores')))
+                    _SidebarItem(
+                      icon: moduleItems[i].icon,
+                      label: moduleItems[i].label,
+                      selected:
+                          i == activeModuleSectionIndex &&
+                          activeForoTopicId == null,
+                      onTap: () => onSelectModuleSection(i),
+                    ),
                 if (liveForoTopics.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   for (final topic in liveForoTopics)
@@ -1510,51 +1721,13 @@ class _MielSidebar extends ConsumerWidget {
                       onTap: () => onSelectForoTopic(topic.itemId),
                     ),
                 ],
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Divider(color: palette.divider, height: 1),
                 ),
-                const SizedBox(height: 10),
-                _SidebarItem(
-                  icon: Icons.download_for_offline_outlined,
-                  label: 'Respaldo offline',
-                  selected: false,
-                  onTap: onOpenBulkDownload,
-                ),
-                _SidebarItem(
-                  icon: Icons.arrow_back,
-                  label: 'Materias Activas',
-                  selected: false,
-                  onTap: onSelectHome,
-                ),
+                const SizedBox(height: 14),
               ],
-            ),
-          ),
-          Divider(color: palette.divider, height: 1),
-          _SidebarFooterLinks(onOpenExternal: onOpenExternal),
-        ],
-      );
-    }
-
-    // Menú lateral personalizado de LibreMIeL:
-    // Utilidades (Materias Activas) + Funcionalidades (Ajustes, Notificaciones, Respaldo offline) + enlaces externos abajo
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            children: [
-              _SidebarHeading(title: 'Utilidades', palette: palette),
-              const SizedBox(height: 6),
-              _SidebarItem(
-                icon: Icons.home,
-                label: 'Materias Activas',
-                selected: section == BrowserShellSection.home,
-                onTap: onSelectHome,
-              ),
-              const SizedBox(height: 22),
               _SidebarHeading(title: 'Funcionalidades', palette: palette),
               const SizedBox(height: 6),
               _SidebarItem(
@@ -1573,14 +1746,25 @@ class _MielSidebar extends ConsumerWidget {
               _SidebarItem(
                 icon: Icons.download_for_offline_outlined,
                 label: 'Respaldo offline',
-                selected: false,
+                selected: section == BrowserShellSection.respaldo,
                 onTap: onOpenBulkDownload,
+              ),
+              _SidebarItem(
+                icon: Icons.history_edu_outlined,
+                label: 'MIeL Histórico',
+                selected:
+                    section == BrowserShellSection.historico ||
+                    (isHistorical && section == BrowserShellSection.module),
+                onTap: onOpenHistoricoSelector,
               ),
             ],
           ),
         ),
         Divider(color: palette.divider, height: 1),
-        _SidebarFooterLinks(onOpenExternal: onOpenExternal),
+        _SidebarFooterLinks(
+          openWebUrl: openWebUrl,
+          onOpenExternal: onOpenExternal,
+        ),
       ],
     );
   }
@@ -1591,8 +1775,12 @@ const String _kLibreMielWebsiteUrl = 'https://tiago-pujia.github.io/LibreMIeL/';
 const String _kLibreMielReportIssuesUrl = 'https://wa.me/5491135201875';
 
 class _SidebarFooterLinks extends StatelessWidget {
-  const _SidebarFooterLinks({required this.onOpenExternal});
+  const _SidebarFooterLinks({
+    required this.openWebUrl,
+    required this.onOpenExternal,
+  });
 
+  final String openWebUrl;
   final ValueChanged<String> onOpenExternal;
 
   @override
@@ -1606,7 +1794,11 @@ class _SidebarFooterLinks extends StatelessWidget {
             icon: Icons.open_in_new,
             label: 'Abrir MIeL web',
             selected: false,
-            onTap: () => onOpenExternal('$kMielBaseUrl/principal/interno/'),
+            onTap: () => onOpenExternal(
+              openWebUrl.isNotEmpty
+                  ? openWebUrl
+                  : '$kMielBaseUrl/principal/interno/',
+            ),
           ),
           _SidebarItem(
             icon: Icons.language,

@@ -15,7 +15,7 @@ Mejorar la experiencia diaria de cursada incorporando funciones útiles que hoy 
 - **Notificaciones y widgets:** enterate al instante de nuevos archivos, entregas, mensajes, foros o evaluaciones, y accedé directo a cada materia desde las notificaciones o desde el widget de pantalla de inicio en Android.
 - **Sincronización no invasiva:** revisa novedades en segundo plano sin borrar tus carteles rojos en la web oficial de MIeL, con filtro opcional en foros para recibir alertas solo cuando te mencionan o responden.
 - **Modo sin conexión ante caídas:** seguí consultando tus materias, contenidos, mensajes, foros y entregas visitadas incluso si te quedás sin internet o si el servidor de MIeL está caído.
-- **Experiencia fiel a MIeL:** un modelo pensado para sentirse lo más nativo posible a MIeL (en modo claro y oscuro) para leer y responder mensajes, subir entregas de Portafolio, revisar asistencias y participar en foros.
+- **Experiencia fiel a MIeL y mejoras de mensajería:** un modelo pensado para sentirse lo más nativo posible a MIeL (en modo claro y oscuro) para leer y responder mensajes, seleccionar con un clic a **todos los alumnos (sin docentes)** al redactar, subir entregas de Portafolio, revisar asistencias y participar en foros.
 - **Respaldo completo de materias:** descargá foros enteros y todo el material de tus materias ordenado por carpetas con un solo clic para conservar tus apuntes antes de que cierre el cuatrimestre.
 - **Sesión siempre activa:** iniciá sesión una sola vez con reconexión automática, cerrando tu cuenta únicamente cuando vos lo decidas.
 - **Actualizaciones desde la app:** mantené LibreMIeL al día con avisos de nuevas versiones y actualización directa desde la aplicación.

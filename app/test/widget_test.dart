@@ -172,13 +172,17 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Barra superior superior: Mi perfil · Cerrar sesión (sin Sincronizar)
+      // Barra superior: Mi perfil · Cerrar sesión; sin botones redundantes de Sincronizar ni Configuración arriba a la derecha
       expect(find.text('Mi perfil'), findsOneWidget);
       expect(find.text('Sincronizar'), findsNothing);
+      expect(find.byTooltip('Sincronizar ahora'), findsNothing);
+      expect(find.byTooltip('Ajustes y perfil'), findsNothing);
+      expect(find.byIcon(Icons.brightness_4), findsOneWidget);
 
-      // Barra lateral exacta: Utilidades (Materias Activas), Funcionalidades (Ajustes, Notificaciones), Abrir MIeL web, Sitio web, Repositorio GitHub, Reportar Bug
-      expect(find.text('Utilidades'), findsOneWidget);
-      expect(find.text('Materias Activas'), findsOneWidget);
+      // Barra lateral sin "Materias Activas" (la casita del breadcrumb cumple esa función):
+      // Funcionalidades (Ajustes, Notificaciones, Respaldo offline), Abrir MIeL web, Sitio web, Repositorio GitHub, Reportar Bug
+      expect(find.text('Utilidades'), findsNothing);
+      expect(find.text('Materias Activas'), findsNothing);
       expect(find.text('Funcionalidades'), findsOneWidget);
       expect(find.text('Ajustes'), findsOneWidget);
       expect(find.text('Notificaciones'), findsOneWidget);
@@ -217,8 +221,13 @@ void main() {
       expect(find.text('Calendario'), findsNothing);
       expect(find.text('Biblioteca BiDi'), findsNothing);
 
-      // Tarjeta sin botón Chat, con campana al lado de los 3 puntitos
-      expect(find.text('Fundamentos de Sistemas Embebidos'), findsOneWidget);
+      // Tarjeta sin botón Chat, con campana al lado de los 3 puntitos y columna de título ampliada en escritorio
+      final subjectTitleFinder = find.text('Fundamentos de Sistemas Embebidos');
+      expect(subjectTitleFinder, findsOneWidget);
+      expect(
+        tester.getSize(subjectTitleFinder).width,
+        greaterThanOrEqualTo(280),
+      );
       expect(find.text('Chat'), findsNothing);
       expect(find.byIcon(Icons.more_vert), findsOneWidget);
 
@@ -277,13 +286,42 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Nuevo archivo en Contenidos'), findsOneWidget);
 
-      // Abrir Ajustes desde Funcionalidades en el sidebar y verificar autostart (sin Apariencia)
+      // Abrir Ajustes desde Funcionalidades en el sidebar y verificar estructura ordenada,
+      // sin sección de Sincronización ni Apariencia, y con Modo sin conexión habilitado por defecto
       await tester.tap(find.text('Ajustes'));
       await tester.pumpAndSettle();
       expect(find.text('Apariencia'), findsNothing);
+      expect(find.text('Sincronización'), findsNothing);
+      expect(find.text('Frecuencia de comprobación (Ciclo 1)'), findsNothing);
+      expect(find.text('Monitorear Evaluaciones abiertas'), findsNothing);
+      expect(find.text('Navegación y lectura'), findsOneWidget);
+      expect(find.text('Notificaciones en foros'), findsOneWidget);
+      expect(find.text('Modo sin conexión y almacenamiento'), findsOneWidget);
+      expect(find.text('Sistema y actualizaciones'), findsOneWidget);
+      expect(find.text('Cuenta y sesión'), findsOneWidget);
       expect(
         find.text('Ejecutar LibreMIeL al iniciar el sistema'),
         findsOneWidget,
+      );
+      // Modo sin conexión activado por defecto muestra las opciones de almacenamiento
+      expect(find.text('Límite de almacenamiento del caché'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Navegación y lectura')).dy,
+        lessThan(tester.getTopLeft(find.text('Notificaciones en foros')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text('Notificaciones en foros')).dy,
+        lessThan(
+          tester.getTopLeft(find.text('Modo sin conexión y almacenamiento')).dy,
+        ),
+      );
+      expect(
+        tester.getTopLeft(find.text('Modo sin conexión y almacenamiento')).dy,
+        lessThan(tester.getTopLeft(find.text('Sistema y actualizaciones')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text('Sistema y actualizaciones')).dy,
+        lessThan(tester.getTopLeft(find.text('Cuenta y sesión')).dy),
       );
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -442,6 +480,96 @@ void main() {
       await tester.tap(find.text('Limpiar'));
       await tester.pumpAndSettle();
       expect(find.text('Tenés 1 actividad nueva'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'HomeShell en móvil angosto (360×800) dentro de un módulo separa breadcrumbs sin desbordar botones',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+
+      await db.upsertSubjectFromInterno(
+        const MielSubjectBadgeSummary(
+          idComision: '117968',
+          name: 'Gestión Aplicada al Desarrollo de Software',
+          subjectCode: '3655',
+          commissionCode: '01-2900',
+          roleLabel: 'Alumno/a',
+          isHidden: false,
+          hasContenidos: true,
+          hasAutoguia: false,
+          hasPortafolio: true,
+          hasMensajeria: true,
+          hasForo: true,
+          hasChat: false,
+          hasEvaluacion: false,
+        ),
+        DateTime(2026, 12, 16),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            contenidosPageProvider.overrideWith(
+              (ref, id) async => ContentPageData(
+                idComision: id,
+                sections: const [],
+                allItems: const [],
+              ),
+            ),
+            appSessionProvider.overrideWith(
+              () => _TestSessionController(
+                const AppSessionState(
+                  isChecking: false,
+                  isAuthenticated: true,
+                  showBrowserNavControls: true,
+                  studentName: 'ESTUDIANTE, DEMO',
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: buildMielDarkTheme(),
+            home: const HomeShell(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Abrir el módulo Contenidos de la materia con nombre largo.
+      await tester.tap(find.text('Contenidos').first);
+      await tester.pumpAndSettle();
+
+      // Los breadcrumbs de materia y herramienta deben quedar completamente dentro del ancho (360px).
+      final subjectCrumb = find.text(
+        'Gestión Aplicada al Desarrollo de Software (01-2900)',
+      );
+      final toolCrumb = find.text('Contenidos');
+      expect(subjectCrumb, findsOneWidget);
+      expect(toolCrumb, findsOneWidget);
+      expect(tester.getTopRight(toolCrumb).dx, lessThanOrEqualTo(360.0));
+
+      // Y la sub-barra de breadcrumbs debe estar debajo de los botones de navegación,
+      // manteniendo visibles los botones de tema, perfil y cerrar sesión dentro de 360px.
+      final homeIcon = find.byIcon(Icons.home);
+      final logoutIcon = find.byIcon(Icons.logout);
+      expect(homeIcon, findsOneWidget);
+      expect(logoutIcon, findsOneWidget);
+      expect(tester.getTopRight(logoutIcon).dx, lessThanOrEqualTo(360.0));
+      expect(
+        tester.getTopLeft(subjectCrumb).dy,
+        greaterThan(tester.getBottomLeft(homeIcon).dy),
+      );
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();

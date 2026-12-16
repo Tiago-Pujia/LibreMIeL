@@ -5,20 +5,17 @@ import 'text_normalizer.dart';
 
 /// Parser puro del modal `GET /principal/cursoDetalles/id/{idComision}`.
 /// Extrae metadatos oficiales del curso y la lista de docentes asignados (`Tutor/a`) con fotos de perfil.
-CourseDetails parseCursoDetallesHtml(String rawHtml, String idComision) {
+CourseDetails parseCursoDetallesHtml(
+  String rawHtml,
+  String idComision, {
+  String baseUrl = kMielBaseUrl,
+}) {
   final doc = html_parser.parse(rawHtml);
   final teachers = <CourseTeacher>[];
   final seen = <String>{};
 
   void addTeacher(String rawName, String role, {String avatarUrl = ''}) {
-    var cleanedAvatar = avatarUrl.trim();
-    if (cleanedAvatar.isNotEmpty && !cleanedAvatar.startsWith('http')) {
-      if (cleanedAvatar.startsWith('/')) {
-        cleanedAvatar = 'https://miel.unlam.edu.ar$cleanedAvatar';
-      } else {
-        cleanedAvatar = 'https://miel.unlam.edu.ar/$cleanedAvatar';
-      }
-    }
+    final cleanedAvatar = resolveMielUrl(avatarUrl, baseUrl: baseUrl);
 
     final cleaned = cleanWhitespace(rawName)
         .replaceAll(
@@ -119,6 +116,7 @@ CourseDetails parseCursoDetallesHtml(String rawHtml, String idComision) {
   var term = '';
   var modality = '';
   var modalityHelpUrl = '';
+  var schedule = '';
   var classroom = '';
   var classroomSubtext = '';
   var department = '';
@@ -152,6 +150,10 @@ CourseDetails parseCursoDetallesHtml(String rawHtml, String idComision) {
       } else {
         modality = cleanWhitespace(valCol.text);
       }
+    } else if (label.startsWith('dia y horario') ||
+        label.startsWith('fecha y horario') ||
+        label.startsWith('horario')) {
+      schedule = cleanWhitespace(valCol.text);
     } else if (label.startsWith('aula')) {
       final sub = valCol.querySelector('.cursiva, .w3-small, em, i');
       if (sub != null) {
@@ -183,6 +185,10 @@ CourseDetails parseCursoDetallesHtml(String rawHtml, String idComision) {
         term = cleanWhitespace(text.split(':').skip(1).join(':'));
       } else if (lower.startsWith('modalidad:')) {
         modality = cleanWhitespace(text.split(':').skip(1).join(':'));
+      } else if (lower.startsWith('dia y horario:') ||
+          lower.startsWith('fecha y horario:') ||
+          lower.startsWith('horario:')) {
+        schedule = cleanWhitespace(text.split(':').skip(1).join(':'));
       } else if (lower.startsWith('aula:')) {
         classroom = cleanWhitespace(text.split(':').skip(1).join(':'));
       } else if (lower.startsWith('codigo de curso:') ||
@@ -205,6 +211,7 @@ CourseDetails parseCursoDetallesHtml(String rawHtml, String idComision) {
     term: term,
     modality: modality,
     modalityHelpUrl: modalityHelpUrl,
+    schedule: schedule,
     classroom: classroom,
     classroomSubtext: classroomSubtext,
     department: department,

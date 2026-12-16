@@ -31,6 +31,8 @@ class ForoView extends ConsumerStatefulWidget {
     this.inPageFindQuery = '',
     this.searchFocusNode,
     this.findFocusTick = 0,
+    this.readOnly = false,
+    this.baseUrl = kMielBaseUrl,
   });
 
   final Subject subject;
@@ -40,6 +42,8 @@ class ForoView extends ConsumerStatefulWidget {
   final String inPageFindQuery;
   final FocusNode? searchFocusNode;
   final int findFocusTick;
+  final bool readOnly;
+  final String baseUrl;
 
   @override
   ConsumerState<ForoView> createState() => _ForoViewState();
@@ -423,7 +427,7 @@ class _ForoViewState extends ConsumerState<ForoView> {
   Widget _buildTemasAbiertosList(BuildContext context, bool isCompact) {
     final palette = MielPalette.of(context);
     final idComision = widget.subject.idComision;
-    final webUrl = '$kMielBaseUrl/forov2/temas/comision/$idComision';
+    final webUrl = '${widget.baseUrl}/forov2/temas/comision/$idComision';
     final temasAsync = ref.watch(foroTemasProvider(idComision));
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final publicIndigo = isDark
@@ -435,12 +439,12 @@ class _ForoViewState extends ConsumerState<ForoView> {
       children: [
         MielModuleHeader(
           title: 'Temas abiertos',
-          badgeCount: widget.subject.lastForoBadge,
+          badgeCount: widget.readOnly ? 0 : widget.subject.lastForoBadge,
           trailing: Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              if (widget.subject.lastForoBadge > 0)
+              if (!widget.readOnly && widget.subject.lastForoBadge > 0)
                 MielActionButton(
                   label: _markingAllTopicsRead
                       ? 'Marcando…'
@@ -453,7 +457,10 @@ class _ForoViewState extends ConsumerState<ForoView> {
               MielActionButton(
                 label: 'Actualizar',
                 icon: Icons.refresh,
-                onPressed: () => ref.invalidate(foroTemasProvider(idComision)),
+                onPressed: () {
+                  markForceLiveCacheKeys(['foro:temas:$idComision']);
+                  ref.invalidate(foroTemasProvider(idComision));
+                },
               ),
             ],
           ),
@@ -521,8 +528,8 @@ class _ForoViewState extends ConsumerState<ForoView> {
         : topic.unreadBadge;
 
     final targetUrl = topic.url.isNotEmpty
-        ? resolveMielUrl(topic.url)
-        : '$kMielBaseUrl/forov2/mensajes/comision/${widget.subject.idComision}/tema/${topic.idTema}';
+        ? resolveMielUrl(topic.url, baseUrl: widget.baseUrl)
+        : '${widget.baseUrl}/forov2/mensajes/comision/${widget.subject.idComision}/tema/${topic.idTema}';
 
     return MielWebActionTarget(
       url: targetUrl,
@@ -550,7 +557,7 @@ class _ForoViewState extends ConsumerState<ForoView> {
     final palette = MielPalette.of(context);
     final idComision = widget.subject.idComision;
     final webUrl =
-        '$kMielBaseUrl/forov2/mensajes/comision/$idComision/tema/$idTema';
+        '${widget.baseUrl}/forov2/mensajes/comision/$idComision/tema/$idTema';
     final unreadForTopic = _topicUnreadBadges[idTema] ?? 0;
 
     final threadAsync = ref.watch(
@@ -652,7 +659,7 @@ class _ForoViewState extends ConsumerState<ForoView> {
                 icon: Icons.arrow_downward,
                 onPressed: _scrollToBottom,
               ),
-              if (thread.canPostMessage)
+              if (!widget.readOnly && thread.canPostMessage)
                 MielActionButton(
                   label: _showNewMessageComposer
                       ? 'Cerrar redacción'
@@ -756,7 +763,7 @@ class _ForoViewState extends ConsumerState<ForoView> {
           ),
         const SizedBox(height: 16),
 
-        if (_showNewMessageComposer) ...[
+        if (!widget.readOnly && _showNewMessageComposer) ...[
           _buildNewMessageComposer(context, palette, thread),
           const SizedBox(height: 16),
         ],
@@ -1143,6 +1150,7 @@ class _ForoViewState extends ConsumerState<ForoView> {
                       ref,
                       url: file.downloadUrl,
                       fallbackFileName: file.fileName,
+                      fileType: file.fileType,
                     ),
                   ),
                 ],
@@ -1152,56 +1160,83 @@ class _ForoViewState extends ConsumerState<ForoView> {
 
         const SizedBox(height: 12),
 
-        // Pie del mensaje: Responder · Me gusta (N)
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 4,
-          children: [
-            MielHoverLink(
-              text: 'Responder',
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              onTap: () {
-                setState(() {
-                  if (_replyTargetMessage?.id == message.id) {
-                    _replyTargetMessage = null;
-                  } else {
-                    _replyTargetMessage = message;
-                    _replyController.clear();
-                    _replyAttachmentPath = null;
-                    _replyAttachmentName = null;
-                  }
-                });
-              },
-            ),
-            Text(
-              '·',
-              style: TextStyle(fontSize: 13, color: palette.textPrimary),
-            ),
-            MielHoverLink(
-              text: likeText,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: likeData.liked ? palette.linkAccent : palette.textPrimary,
-              hoverColor: palette.linkAccent,
-              onTap: () => _handleToggleLike(message),
-            ),
-            if (likeData.count > 0)
-              Padding(
-                padding: const EdgeInsets.only(left: 2),
-                child: Icon(
+        // Pie del mensaje: Responder · Me gusta (N) (oculto en modo solo lectura)
+        if (widget.readOnly) ...[
+          if (likeData.count > 0)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
                   Icons.thumb_up_alt_outlined,
-                  size: 15,
-                  color: likeData.liked
-                      ? palette.linkAccent
-                      : palette.textMuted,
+                  size: 14,
+                  color: palette.textMuted,
                 ),
+                const SizedBox(width: 4),
+                Text(
+                  'Me gusta (${likeData.count})',
+                  style: TextStyle(fontSize: 12.5, color: palette.textMuted),
+                ),
+              ],
+            ),
+        ] else ...[
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            children: [
+              MielHoverLink(
+                text: 'Responder',
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                onTap: () {
+                  setState(() {
+                    if (_replyTargetMessage?.id == message.id) {
+                      _replyTargetMessage = null;
+                    } else {
+                      _replyTargetMessage = message;
+                      _replyController.clear();
+                      _replyAttachmentPath = null;
+                      _replyAttachmentName = null;
+                    }
+                  });
+                },
               ),
+              Text(
+                '·',
+                style: TextStyle(fontSize: 13, color: palette.textPrimary),
+              ),
+              MielHoverLink(
+                text: likeText,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: likeData.liked
+                    ? palette.linkAccent
+                    : palette.textPrimary,
+                hoverColor: palette.linkAccent,
+                onTap: () => _handleToggleLike(message),
+              ),
+              if (likeData.count > 0)
+                Padding(
+                  padding: const EdgeInsets.only(left: 2),
+                  child: Icon(
+                    Icons.thumb_up_alt_outlined,
+                    size: 15,
+                    color: likeData.liked
+                        ? palette.linkAccent
+                        : palette.textMuted,
+                  ),
+                ),
+            ],
+          ),
+          if (_replyTargetMessage?.id == message.id) ...[
+            const SizedBox(height: 10),
+            _buildInlineReplyComposer(
+              context,
+              palette,
+              message,
+              rootId,
+              idTema,
+            ),
           ],
-        ),
-        if (_replyTargetMessage?.id == message.id) ...[
-          const SizedBox(height: 10),
-          _buildInlineReplyComposer(context, palette, message, rootId, idTema),
         ],
       ],
     );

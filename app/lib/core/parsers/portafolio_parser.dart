@@ -7,8 +7,9 @@ import 'text_normalizer.dart';
 /// Parser puro de `GET /portafolio/practicas/comision/{idComision}`.
 List<PortfolioPractice> parsePortafolioPracticasHtml(
   String rawHtml,
-  String idComision,
-) {
+  String idComision, {
+  String baseUrl = kMielBaseUrl,
+}) {
   final doc = html_parser.parse(rawHtml);
   final practices = <PortfolioPractice>[];
   final seenIds = <String>{};
@@ -103,8 +104,8 @@ List<PortfolioPractice> parsePortafolioPracticasHtml(
         correctionDate: correctionDate,
         status: status,
         grade: grade,
-        detailUrl: resolveMielUrl(detailHref),
-        promptDownloadUrl: resolveMielUrl(promptHref),
+        detailUrl: resolveMielUrl(detailHref, baseUrl: baseUrl),
+        promptDownloadUrl: resolveMielUrl(promptHref, baseUrl: baseUrl),
       ),
     );
   }
@@ -174,8 +175,9 @@ List<PortfolioCorrection> _extractCorrectionsFromDoc(Document doc) {
 PortfolioPracticeDetail parsePortafolioEntregasDetalleHtml(
   String rawHtml,
   String idComision,
-  String idPractica,
-) {
+  String idPractica, {
+  String baseUrl = kMielBaseUrl,
+}) {
   final doc = html_parser.parse(rawHtml);
   final corrections = _extractCorrectionsFromDoc(doc);
   final deliveries = <PortfolioDelivery>[];
@@ -189,7 +191,10 @@ PortfolioPracticeDetail parsePortafolioEntregasDetalleHtml(
     'a[href*="/contenido/event/descargarElemento/"]',
   );
   if (promptEl != null) {
-    promptDownloadUrl = resolveMielUrl(promptEl.attributes['href']);
+    promptDownloadUrl = resolveMielUrl(
+      promptEl.attributes['href'],
+      baseUrl: baseUrl,
+    );
     final parentClone = promptEl.parent?.clone(true);
     if (parentClone != null) {
       parentClone
@@ -241,7 +246,10 @@ PortfolioPracticeDetail parsePortafolioEntregasDetalleHtml(
         final link = valCol.querySelector('a');
         if (link != null) {
           fileName = cleanWhitespace(link.text);
-          downloadUrl = resolveMielUrl(link.attributes['href']);
+          downloadUrl = resolveMielUrl(
+            link.attributes['href'],
+            baseUrl: baseUrl,
+          );
         } else {
           fileName = val;
         }
@@ -384,7 +392,10 @@ PortfolioPracticeDetail parsePortafolioEntregasDetalleHtml(
 }
 
 /// Parser puro de `GET /portafolio/archivosEnviados/comision/{idComision}`.
-List<PortfolioSentFile> parsePortafolioArchivosEnviadosHtml(String rawHtml) {
+List<PortfolioSentFile> parsePortafolioArchivosEnviadosHtml(
+  String rawHtml, {
+  String baseUrl = kMielBaseUrl,
+}) {
   final doc = html_parser.parse(rawHtml);
   final files = <PortfolioSentFile>[];
 
@@ -425,7 +436,7 @@ List<PortfolioSentFile> parsePortafolioArchivosEnviadosHtml(String rawHtml) {
         fileType: fileType,
         dateTime: dateTime,
         sizeLabel: sizeLabel,
-        downloadUrl: resolveMielUrl(rawHref),
+        downloadUrl: resolveMielUrl(rawHref, baseUrl: baseUrl),
       ),
     );
   }
@@ -434,7 +445,10 @@ List<PortfolioSentFile> parsePortafolioArchivosEnviadosHtml(String rawHtml) {
 }
 
 /// Parser puro de `GET /portafolio/grupos/comision/{idComision}`.
-List<PortfolioGroup> parsePortafolioGruposHtml(String rawHtml) {
+List<PortfolioGroup> parsePortafolioGruposHtml(
+  String rawHtml, {
+  String baseUrl = kMielBaseUrl,
+}) {
   final doc = html_parser.parse(rawHtml);
   final groups = <PortfolioGroup>[];
 
@@ -472,7 +486,7 @@ List<PortfolioGroup> parsePortafolioGruposHtml(String rawHtml) {
         idGrupo: idGrupo,
         name: name,
         members: members,
-        messageUrl: resolveMielUrl(msgHref),
+        messageUrl: resolveMielUrl(msgHref, baseUrl: baseUrl),
       ),
     );
   }
@@ -482,7 +496,10 @@ List<PortfolioGroup> parsePortafolioGruposHtml(String rawHtml) {
 
 /// Parser puro de `GET /portafolio/notas/comision/{idComision}`
 /// (Asistencia, notas de evaluación y certificados).
-PortfolioGradesData parsePortafolioNotasHtml(String rawHtml) {
+PortfolioGradesData parsePortafolioNotasHtml(
+  String rawHtml, {
+  String baseUrl = kMielBaseUrl,
+}) {
   final doc = html_parser.parse(rawHtml);
   final attendance = <AttendanceEntry>[];
   final evaluationGrades = <EvaluationGradeEntry>[];
@@ -537,7 +554,10 @@ PortfolioGradesData parsePortafolioNotasHtml(String rawHtml) {
           CertificateItem(
             title: cleanWhitespace(cells[0].text),
             date: cells.length >= 2 ? cleanWhitespace(cells[1].text) : '',
-            downloadUrl: resolveMielUrl(certLink.attributes['href']),
+            downloadUrl: resolveMielUrl(
+              certLink.attributes['href'],
+              baseUrl: baseUrl,
+            ),
           ),
         );
       } else if (cells.length >= 2) {

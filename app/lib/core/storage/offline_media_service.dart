@@ -14,6 +14,7 @@ class OfflineMediaService {
   final Directory? overrideDirectory;
 
   static Directory? _cachedMediaDir;
+  static final Map<String, int> _cachedTotalBytesByDir = <String, int>{};
 
   Future<Directory> _getMediaDirectory() async {
     final override = overrideDirectory;
@@ -79,7 +80,18 @@ class OfflineMediaService {
       if (url.trim().isEmpty || bytes.isEmpty) return;
       final dir = await _getMediaDirectory();
       final file = File(p.join(dir.path, '${_hashUrl(url)}.bin'));
+      var prevSize = 0;
+      if (await file.exists()) {
+        try {
+          prevSize = await file.length();
+        } catch (_) {}
+      }
       await file.writeAsBytes(bytes, flush: true);
+      final cachedTotal = _cachedTotalBytesByDir[dir.path];
+      if (cachedTotal != null) {
+        final updated = cachedTotal - prevSize + bytes.length;
+        _cachedTotalBytesByDir[dir.path] = updated < 0 ? 0 : updated;
+      }
       if (maxTotalBytes != null) {
         await pruneToMaxBytes(maxTotalBytes);
       }
@@ -89,13 +101,18 @@ class OfflineMediaService {
   Future<int> getTotalCachedMediaBytes() async {
     try {
       final dir = await _getMediaDirectory();
-      if (!dir.existsSync()) return 0;
+      final cachedTotal = _cachedTotalBytesByDir[dir.path];
+      if (cachedTotal != null) return cachedTotal;
+      if (!await dir.exists()) return 0;
       var total = 0;
-      for (final entity in dir.listSync()) {
+      await for (final entity in dir.list()) {
         if (entity is File) {
-          total += entity.lengthSync();
+          try {
+            total += await entity.length();
+          } catch (_) {}
         }
       }
+      _cachedTotalBytesByDir[dir.path] = total;
       return total;
     } catch (_) {
       return 0;
@@ -108,43 +125,51 @@ class OfflineMediaService {
     try {
       final safeMax = maxBytes < 0 ? 0 : maxBytes;
       final dir = await _getMediaDirectory();
-      if (!dir.existsSync()) return;
+      if (!await dir.exists()) {
+        _cachedTotalBytesByDir[dir.path] = 0;
+        return;
+      }
 
       final files = <({File file, int size, DateTime modified})>[];
       var total = 0;
-      for (final entity in dir.listSync()) {
+      await for (final entity in dir.list()) {
         if (entity is File) {
           try {
-            final stat = entity.statSync();
+            final stat = await entity.stat();
             total += stat.size;
             files.add((file: entity, size: stat.size, modified: stat.modified));
           } catch (_) {}
         }
       }
 
-      if (total <= safeMax) return;
+      if (total <= safeMax) {
+        _cachedTotalBytesByDir[dir.path] = total;
+        return;
+      }
 
       files.sort((a, b) => a.modified.compareTo(b.modified));
       for (final entry in files) {
         if (total <= safeMax) break;
         try {
-          entry.file.deleteSync();
+          await entry.file.delete();
           total -= entry.size;
         } catch (_) {}
       }
+      _cachedTotalBytesByDir[dir.path] = total < 0 ? 0 : total;
     } catch (_) {}
   }
 
   Future<void> clearAllCachedMedia() async {
     try {
       final dir = await _getMediaDirectory();
-      if (dir.existsSync()) {
-        for (final entity in dir.listSync()) {
+      if (await dir.exists()) {
+        await for (final entity in dir.list()) {
           try {
-            entity.deleteSync(recursive: true);
+            await entity.delete(recursive: true);
           } catch (_) {}
         }
       }
+      _cachedTotalBytesByDir[dir.path] = 0;
     } catch (_) {}
   }
 }

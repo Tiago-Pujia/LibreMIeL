@@ -25,6 +25,8 @@ class PortafolioView extends ConsumerStatefulWidget {
     this.onSelectPractice,
     this.scrollController,
     this.inPageFindQuery = '',
+    this.readOnly = false,
+    this.baseUrl = kMielBaseUrl,
   });
 
   final Subject subject;
@@ -35,6 +37,8 @@ class PortafolioView extends ConsumerStatefulWidget {
   final ValueChanged<PortfolioPractice?>? onSelectPractice;
   final ScrollController? scrollController;
   final String inPageFindQuery;
+  final bool readOnly;
+  final String baseUrl;
 
   @override
   ConsumerState<PortafolioView> createState() => _PortafolioViewState();
@@ -109,7 +113,8 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
   Widget _buildPracticasTab(BuildContext context, bool isCompact) {
     final palette = MielPalette.of(context);
     final idComision = widget.subject.idComision;
-    final webUrl = '$kMielBaseUrl/portafolio/practicas/comision/$idComision';
+    final webUrl =
+        '${widget.baseUrl}/portafolio/practicas/comision/$idComision';
     final practicesAsync = ref.watch(portafolioPracticasProvider(idComision));
 
     return Column(
@@ -120,8 +125,10 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
           trailing: MielActionButton(
             label: 'Actualizar',
             icon: Icons.refresh,
-            onPressed: () =>
-                ref.invalidate(portafolioPracticasProvider(idComision)),
+            onPressed: () {
+              markForceLiveCacheKeys(['portafolio:practicas:$idComision']);
+              ref.invalidate(portafolioPracticasProvider(idComision));
+            },
           ),
         ),
         const SizedBox(height: 16),
@@ -254,6 +261,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                               ref,
                               url: p.promptDownloadUrl,
                               fallbackFileName: p.title,
+                              promptOpenChoice: true,
                             );
                           } else {
                             _setSelectedPractice(p);
@@ -285,12 +293,15 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                       url: resolveMielUrl(
                         p.detailUrl.isNotEmpty
                             ? p.detailUrl
-                            : '$kMielBaseUrl/portafolio/practicas/comision/${widget.subject.idComision}',
+                            : '${widget.baseUrl}/portafolio/practicas/comision/${widget.subject.idComision}',
+                        baseUrl: widget.baseUrl,
                       ),
                       title: p.title,
                       onTrigger: () => _setSelectedPractice(p),
                       child: MielHoverLink(
-                        text: '[ENTREGAR / VER]',
+                        text: widget.readOnly
+                            ? '[VER ENTREGAS]'
+                            : '[ENTREGAR / VER]',
                         fontSize: 13,
                         onTap: () => _setSelectedPractice(p),
                       ),
@@ -384,6 +395,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                         ref,
                         url: p.promptDownloadUrl,
                         fallbackFileName: p.title,
+                        promptOpenChoice: true,
                       );
                     } else {
                       _setSelectedPractice(p);
@@ -437,12 +449,15 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                       url: resolveMielUrl(
                         p.detailUrl.isNotEmpty
                             ? p.detailUrl
-                            : '$kMielBaseUrl/portafolio/practicas/comision/${widget.subject.idComision}',
+                            : '${widget.baseUrl}/portafolio/practicas/comision/${widget.subject.idComision}',
+                        baseUrl: widget.baseUrl,
                       ),
                       title: p.title,
                       onTrigger: () => _setSelectedPractice(p),
                       child: MielActionButton(
-                        label: 'ENTREGAR / VER',
+                        label: widget.readOnly
+                            ? 'VER ENTREGAS'
+                            : 'ENTREGAR / VER',
                         primary: true,
                         onPressed: () => _setSelectedPractice(p),
                       ),
@@ -456,6 +471,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                           ref,
                           url: p.promptDownloadUrl,
                           fallbackFileName: p.title,
+                          promptOpenChoice: true,
                         ),
                       ),
                   ],
@@ -483,7 +499,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
     );
     final webUrl = practice.detailUrl.isNotEmpty
         ? practice.detailUrl
-        : '$kMielBaseUrl/portafolio/entregas/comision/${widget.subject.idComision}/id/${practice.idPractica}';
+        : '${widget.baseUrl}/portafolio/entregas/comision/${widget.subject.idComision}/id/${practice.idPractica}';
     final rawDeliverySubtitle = practice.deliveryType.isNotEmpty
         ? practice.deliveryType
         : (detailAsync.asData?.value.deliveryModeLabel ?? '');
@@ -538,6 +554,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                   ref,
                   url: practice.promptDownloadUrl,
                   fallbackFileName: practice.title,
+                  promptOpenChoice: true,
                 ),
               ),
             ],
@@ -576,7 +593,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (detail.submissionForm.canSubmit)
+                if (!widget.readOnly && detail.submissionForm.canSubmit)
                   PortafolioSubmissionCard(
                     idComision: widget.subject.idComision,
                     idPractica: practice.idPractica,
@@ -601,7 +618,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                       );
                     },
                   )
-                else
+                else if (!widget.readOnly)
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
@@ -897,7 +914,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
     final palette = MielPalette.of(context);
     final idComision = widget.subject.idComision;
     final webUrl =
-        '$kMielBaseUrl/portafolio/archivosEnviados/comision/$idComision';
+        '${widget.baseUrl}/portafolio/archivosEnviados/comision/$idComision';
     final filesAsync = ref.watch(
       portafolioArchivosEnviadosProvider(idComision),
     );
@@ -1108,7 +1125,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
   Widget _buildGruposTab(BuildContext context, bool isCompact) {
     final palette = MielPalette.of(context);
     final idComision = widget.subject.idComision;
-    final webUrl = '$kMielBaseUrl/portafolio/grupos/comision/$idComision';
+    final webUrl = '${widget.baseUrl}/portafolio/grupos/comision/$idComision';
     final groupsAsync = ref.watch(portafolioGruposProvider(idComision));
 
     TextStyle headerStyle() => TextStyle(
@@ -1167,7 +1184,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                                   ),
                                 ),
                               ),
-                              if (g.messageUrl.isNotEmpty)
+                              if (!widget.readOnly && g.messageUrl.isNotEmpty)
                                 MielHoverLink(
                                   text: '[Enviar mensaje]',
                                   fontWeight: FontWeight.w700,
@@ -1265,7 +1282,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                         ),
                         SizedBox(
                           width: 240,
-                          child: g.messageUrl.isNotEmpty
+                          child: !widget.readOnly && g.messageUrl.isNotEmpty
                               ? MielHoverLink(
                                   text: '[Enviar mensaje]',
                                   fontWeight: FontWeight.w700,
@@ -1290,7 +1307,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
   Widget _buildNotasAsistenciaTab(BuildContext context, bool isCompact) {
     final palette = MielPalette.of(context);
     final idComision = widget.subject.idComision;
-    final webUrl = '$kMielBaseUrl/portafolio/notas/comision/$idComision';
+    final webUrl = '${widget.baseUrl}/portafolio/notas/comision/$idComision';
     final notasAsync = ref.watch(portafolioNotasProvider(idComision));
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -1483,6 +1500,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                             ref,
                             url: c.downloadUrl,
                             fallbackFileName: c.title,
+                            promptOpenChoice: true,
                           ),
                         ),
                       ),

@@ -59,10 +59,19 @@ void main() {
               <a href="/chat/salas/comision/11002">Chat</a>
             </div>
           </div>
+          <div class="materia-bloque" data-id="900123">
+            <div class="materia-titulo">Materia Demo Final</div>
+            <div class="w3-small">3659 - 
+                            Com: MESA: 900123-B - 
+                            Alumno/a</div>
+            <div class="materia-herramientas">
+              <a href="/contenido/archivos/comision/900123">Contenidos</a>
+            </div>
+          </div>
         </body></html>
         ''';
       final overview = parseInternoHtml(html);
-      expect(overview.subjects, hasLength(2));
+      expect(overview.subjects, hasLength(3));
 
       final s1 = overview.subjects[0];
       expect(s1.subjectCode, '3623');
@@ -76,6 +85,38 @@ void main() {
       expect(s2.commissionCode, '2026-INFORMATICA-02');
       expect(s2.roleLabel, 'Alumno/a');
       expect(s2.hasChat, isTrue);
+
+      final s3 = overview.subjects[2];
+      expect(s3.subjectCode, '3659');
+      expect(s3.commissionCode, 'MESA: 900123-B');
+      expect(s3.roleLabel, 'Alumno/a');
+    });
+
+    test('formatSubjectTitle normaliza títulos en MAYÚSCULAS preservando romanos, siglas y títulos mixtos', () {
+      expect(
+        formatSubjectTitle('VIRTUALIZACION DE HARDWARE'),
+        'Virtualizacion de Hardware',
+      );
+      expect(
+        formatSubjectTitle('ARQUITECTURA DE SISTEMAS SOFTWARE'),
+        'Arquitectura de Sistemas Software',
+      );
+      expect(
+        formatSubjectTitle('ANALISIS MATEMATICO II'),
+        'Analisis Matematico II',
+      );
+      expect(
+        formatSubjectTitle('REDES DE COMPUTADORAS Y TCP/IP'),
+        'Redes de Computadoras y TCP/IP',
+      );
+      expect(
+        formatSubjectTitle('PROGRAMACION ORIENTADA A OBJETOS (POO)'),
+        'Programacion Orientada a Objetos (POO)',
+      );
+      expect(
+        formatSubjectTitle('  Gestión Aplicada al Desarrollo de Software I  '),
+        'Gestión Aplicada al Desarrollo de Software I',
+      );
     });
 
     test('parseCursoDetallesHtml extrae metadatos oficiales y docentes con fotos de perfil', () {
@@ -107,6 +148,59 @@ void main() {
         details.teachers[1].avatarUrl,
         'https://miel.unlam.edu.ar/data2/avatares/avatar2.jpg',
       );
+    });
+
+    test('parseCursoDetallesHtml extrae mesa de finales y día y horario', () {
+      const finalHtml = '''
+<div class="w3-modal-content w3-card-4">
+  <header class="w3-container w3-light-grey">
+    <h5>Materia Demo Final</h5>
+  </header>
+  <div class="w3-container w3-padding-16">
+    <div class="w3-row-padding w3-padding-4">
+      <div class="w3-col m3">C&oacute;digo de curso:</div>
+      <div class="w3-col m9">3659</div>
+    </div>
+    <div class="w3-row-padding w3-padding-4">
+      <div class="w3-col m3">Comisi&oacute;n:</div>
+      <div class="w3-col m9">MESA: 900123-B &nbsp; (Finales)</div>
+    </div>
+    <div class="w3-row-padding w3-padding-4">
+      <div class="w3-col m3">Modalidad:</div>
+      <div class="w3-col m9">Presencial &nbsp; <a href="https://miel.unlam.edu.ar/vista/imagenes/infografia-cursada.jpg"><i>help</i></a></div>
+    </div>
+    <div class="w3-row-padding w3-padding-4">
+      <div class="w3-col m3">D&iacute;a y horario:</div>
+      <div class="w3-col m9">15-12-2026 19:00</div>
+    </div>
+    <div class="w3-row-padding w3-padding-4">
+      <div class="w3-col m3">Departamento:</div>
+      <div class="w3-col m9">Ingeniería e Investigaciones Tecnológicas</div>
+    </div>
+    <div class="w3-row-padding w3-padding-4">
+      <div class="w3-col m3">Docentes asignados:</div>
+      <div class="w3-col m9">
+        <div class="w3-row-padding w3-margin-bottom">
+          <div class="w3-col"><img src="/vista/imagenes/foto_perfil.jpg" /></div>
+          <div class="w3-rest">
+            <div>DOCENTE, DEMO</div>
+            <div class="w3-small">Tutor/a</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+''';
+      final details = parseCursoDetallesHtml(finalHtml, '900123');
+      expect(details.courseCode, '3659');
+      expect(details.commission, 'MESA: 900123-B (Finales)');
+      expect(details.term, 'Finales');
+      expect(details.modality, 'Presencial');
+      expect(details.schedule, '15-12-2026 19:00');
+      expect(details.department, 'Ingeniería e Investigaciones Tecnológicas');
+      expect(details.teachers, hasLength(1));
+      expect(details.teachers.first.name, 'DOCENTE, DEMO');
     });
 
     test('parseCursoDetallesHtml soporta fallback de formato alternativo sin duplicar', () {

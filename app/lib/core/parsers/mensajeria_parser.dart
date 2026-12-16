@@ -9,9 +9,14 @@ import 'text_normalizer.dart';
 /// preservando el estado "no leído" del estudiante en MIeL web.
 List<InboxMessageSummary> parseMensajeriaEntradaHtml(
   String rawHtml,
-  String idComision,
-) {
-  return parseMensajeriaBandejaHtml(rawHtml, idComision).messages;
+  String idComision, {
+  String baseUrl = kMielBaseUrl,
+}) {
+  return parseMensajeriaBandejaHtml(
+    rawHtml,
+    idComision,
+    baseUrl: baseUrl,
+  ).messages;
 }
 
 /// Parser puro completo de bandejas de Mensajería (`entrada`, `salida`, `borradores`, `favoritos`).
@@ -19,6 +24,7 @@ MessageBoxPageData parseMensajeriaBandejaHtml(
   String rawHtml,
   String idComision, {
   bool isOutbox = false,
+  String baseUrl = kMielBaseUrl,
 }) {
   final doc = html_parser.parse(rawHtml);
   final messages = <InboxMessageSummary>[];
@@ -134,7 +140,7 @@ MessageBoxPageData parseMensajeriaBandejaHtml(
         isUnread: isUnread,
         isPracticeMessage: isPracticeMessage,
         readDate: readDate,
-        detailUrl: resolveMielUrl(detailHref),
+        detailUrl: resolveMielUrl(detailHref, baseUrl: baseUrl),
         isFavorite: isFavorite,
         isReplied: isReplied,
         isOutbox: isOutbox || detailHref.contains('/verSalida/'),
@@ -159,8 +165,9 @@ MessageBoxPageData parseMensajeriaBandejaHtml(
 MessageDetail parseMensajeriaDetalleHtml(
   String rawHtml,
   String idComision,
-  String idMensaje,
-) {
+  String idMensaje, {
+  String baseUrl = kMielBaseUrl,
+}) {
   final doc = html_parser.parse(rawHtml);
 
   final subject = cleanWhitespace(doc.querySelector('h1')?.text ?? '');
@@ -198,6 +205,7 @@ MessageDetail parseMensajeriaDetalleHtml(
   if (popupLink != null) {
     recipientsPopupUrl = resolveMielUrl(
       popupLink.attributes['data-mfp-src'] ?? popupLink.attributes['href'],
+      baseUrl: baseUrl,
     );
   }
 
@@ -244,7 +252,7 @@ MessageDetail parseMensajeriaDetalleHtml(
     attachments.add(
       MielAttachment(
         fileName: name.isEmpty ? 'Adjunto' : name,
-        downloadUrl: resolveMielUrl(href),
+        downloadUrl: resolveMielUrl(href, baseUrl: baseUrl),
         fileType: fileType,
       ),
     );
@@ -253,6 +261,7 @@ MessageDetail parseMensajeriaDetalleHtml(
   final senderAvatarEl = doc.querySelector('.fotoRemitente');
   final senderAvatarUrl = extractBackgroundImageUrl(
     senderAvatarEl?.attributes['style'],
+    baseUrl: baseUrl,
   );
 
   // Metadatos del formulario de respuesta (#formResponder) en verEntrada

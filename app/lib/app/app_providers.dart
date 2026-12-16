@@ -22,6 +22,9 @@ import '../core/network/miel_server_status_classifier.dart';
 import '../core/storage/offline_media_service.dart';
 import '../core/sync/offline_prefetcher.dart';
 import '../core/theme/miel_theme.dart';
+import '../features/historico/historico_providers.dart';
+import '../features/modules/module_providers.dart'
+    show clearSessionHtmlCache, seedSessionHtmlCache;
 import '../features/navigation/draft_dirty_registry.dart';
 import '../features/navigation/navigation_history_controller.dart';
 import '../platform/updater/updater_controller.dart';
@@ -124,7 +127,7 @@ class AppSessionState {
     this.serverStatus = MielServerStatus.online,
     this.serverDownSince,
     this.lastOnlineSuccessAt,
-    this.offlineModeEnabled = false,
+    this.offlineModeEnabled = true,
     this.offlineCacheMaxMb = 100,
     this.offlinePrefetchSafeModules = false,
     this.notifyOnMielRecovery = true,
@@ -341,9 +344,12 @@ class AppSessionController extends Notifier<AppSessionState> {
       await widgetService.initialize();
     } catch (_) {}
 
-    final interval = await db.getSyncIntervalMinutes();
+    // Frecuencia de sincronización (15 min) y monitoreo de evaluaciones fijos por defecto
+    const interval = 15;
     final forumMode = await db.getForumSyncMode();
-    final monitorEval = await db.getMonitorEvaluaciones();
+    const monitorEval = true;
+    await db.setSetting(SettingKeys.syncIntervalMinutes, '15');
+    await db.setSetting(SettingKeys.monitorEvaluaciones, 'true');
     final themeRaw = await db.getSetting(SettingKeys.themeMode);
     final autostartSupported = autostart.isSupported;
     final launchAtStartup = autostartSupported
@@ -371,6 +377,8 @@ class AppSessionController extends Notifier<AppSessionState> {
         try {
           ref.read(navigationHistoryProvider.notifier).reset();
           ref.read(draftDirtyRegistryProvider).clearAll();
+          await ref.read(historicoSessionsProvider.notifier).clearAllSessions();
+          await ref.read(historicoDiscoveryProvider.notifier).clearDiscovery();
         } catch (_) {}
         await db.setSetting(SettingKeys.accountUsername, currentUser);
       }
@@ -528,13 +536,15 @@ class AppSessionController extends Notifier<AppSessionState> {
   Future<void> _keepSessionAlive() async {
     if (!state.isAuthenticated || state.authPausedReason != null) return;
     try {
-      final client = await ref.read(mielClientProvider.future);
-      if (await client.isLogged()) {
-        await client.refreshSession();
-        reportServerStatus(MielServerStatus.online);
-      } else {
-        await ensureActiveSession(forceRelogin: true);
-      }
+      await runWithMielRequestPriority(MielRequestPriority.low, () async {
+        final client = await ref.read(mielClientProvider.future);
+        if (await client.isLogged()) {
+          await client.refreshSession();
+          reportServerStatus(MielServerStatus.online);
+        } else {
+          await ensureActiveSession(forceRelogin: true);
+        }
+      });
     } catch (e) {
       // Error de red transitorio: nunca desloguear; reportar estado y reintentar con backoff.
       reportServerStatus(classifyMielNetworkError(e));
@@ -566,6 +576,8 @@ class AppSessionController extends Notifier<AppSessionState> {
       try {
         ref.read(navigationHistoryProvider.notifier).reset();
         ref.read(draftDirtyRegistryProvider).clearAll();
+        await ref.read(historicoSessionsProvider.notifier).clearAllSessions();
+        await ref.read(historicoDiscoveryProvider.notifier).clearDiscovery();
       } catch (_) {}
     }
     await db.setSetting(SettingKeys.accountUsername, normalizedUser);
@@ -638,7 +650,11 @@ class AppSessionController extends Notifier<AppSessionState> {
       final client = await ref.read(mielClientProvider.future);
       final db = ref.read(databaseProvider);
       final notifService = ref.read(notificationServiceProvider);
-      final engine = SyncEngine(client: client, database: db);
+      final engine = SyncEngine(
+        client: client,
+        database: db,
+        onHtmlCached: seedSessionHtmlCache,
+      );
 
       final summary1 = await engine.runCycle1(
         loadCredentials: loadActiveCredentials,
@@ -710,6 +726,7 @@ class AppSessionController extends Notifier<AppSessionState> {
       }
 
       if (!summary1.isBaseline && allNotifs.isNotEmpty) {
+        clearSessionHtmlCache();
         await notifService.showBatch(allNotifs);
       }
       if (isCancelled()) return;
@@ -1051,6 +1068,8 @@ class AppSessionController extends Notifier<AppSessionState> {
     try {
       ref.read(navigationHistoryProvider.notifier).reset();
       ref.read(draftDirtyRegistryProvider).clearAll();
+      await ref.read(historicoSessionsProvider.notifier).clearAllSessions();
+      await ref.read(historicoDiscoveryProvider.notifier).clearDiscovery();
     } catch (_) {}
 
     if (wipeLocalData) {
@@ -1064,7 +1083,7 @@ class AppSessionController extends Notifier<AppSessionState> {
       themeMode: preservedTheme,
       launchAtStartup: preservedAutostart,
       autostartSupported: preservedAutostartSupported,
-      offlineModeEnabled: wipeLocalData ? false : preservedOfflineEnabled,
+      offlineModeEnabled: wipeLocalData ? true : preservedOfflineEnabled,
       offlineCacheMaxMb: wipeLocalData ? 100 : preservedOfflineMaxMb,
       offlinePrefetchSafeModules: wipeLocalData
           ? false
@@ -1180,6 +1199,7 @@ final subjectSnapshotsProvider =
 /// con respaldo automático en `OfflinePageCache` cuando MIeL no responde (Fase 9).
 final courseDetailsProvider = FutureProvider.autoDispose
     .family<CourseDetails?, String>((ref, idComision) async {
+      final historicoTerm = ref.watch(activeHistoricoTermProvider);
       final db = ref.read(databaseProvider);
       var offlineEnabled = false;
       var isAuthenticated = false;
@@ -1191,11 +1211,32 @@ final courseDetailsProvider = FutureProvider.autoDispose
         maxCacheMb = session.offlineCacheMaxMb;
       } catch (_) {}
 
-      final cacheKey = 'cursoDetalles:$idComision';
+      final baseUrl = historicoTerm?.baseUrl ?? kMielBaseUrl;
+      final cacheKey = historicoTerm != null
+          ? 'historico:${historicoTerm.termId}:cursoDetalles:$idComision'
+          : 'cursoDetalles:$idComision';
 
       try {
-        final client = await ref.read(mielClientProvider.future);
-        final html = await client.fetchCursoDetallesHtml(idComision);
+        final MielApiClient client = historicoTerm != null
+            ? ref
+                  .read(historicoSessionsProvider.notifier)
+                  .readerForTerm(historicoTerm)
+            : await ref.read(mielClientProvider.future);
+        var html = await runWithMielRequestPriority(
+          MielRequestPriority.high,
+          () => client.fetchCursoDetallesHtml(idComision),
+        );
+        if (historicoTerm != null && isLikelyLoginRedirectHtml(html)) {
+          final recovered = await ref
+              .read(historicoSessionsProvider.notifier)
+              .recoverSessionIfNeeded(historicoTerm);
+          if (recovered) {
+            html = await runWithMielRequestPriority(
+              MielRequestPriority.high,
+              () => client.fetchCursoDetallesHtml(idComision),
+            );
+          }
+        }
         if (isLikelyLoginRedirectHtml(html) ||
             isLikelyMielMaintenanceHtml(html)) {
           throw const HttpException(
@@ -1207,7 +1248,9 @@ final courseDetailsProvider = FutureProvider.autoDispose
           unawaited(
             db.putOfflinePage(
               cacheKey: cacheKey,
-              idComision: idComision,
+              idComision: historicoTerm != null
+                  ? 'historico:${historicoTerm.termId}:$idComision'
+                  : idComision,
               module: 'docentes',
               htmlContent: html,
               maxCacheMb: maxCacheMb,
@@ -1215,8 +1258,12 @@ final courseDetailsProvider = FutureProvider.autoDispose
           );
         }
 
-        final details = parseCursoDetallesHtml(html, idComision);
-        if (details.teachers.isNotEmpty) {
+        final details = parseCursoDetallesHtml(
+          html,
+          idComision,
+          baseUrl: baseUrl,
+        );
+        if (historicoTerm == null && details.teachers.isNotEmpty) {
           await db.replaceTeachersForSubject(
             idComision,
             details.teachers,
@@ -1228,7 +1275,11 @@ final courseDetailsProvider = FutureProvider.autoDispose
         if (offlineEnabled && isAuthenticated) {
           final cached = await db.getOfflinePage(cacheKey);
           if (cached != null && cached.htmlContent.isNotEmpty) {
-            return parseCursoDetallesHtml(cached.htmlContent, idComision);
+            return parseCursoDetallesHtml(
+              cached.htmlContent,
+              idComision,
+              baseUrl: baseUrl,
+            );
           }
         }
         return null;

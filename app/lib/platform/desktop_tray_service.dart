@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
@@ -140,6 +141,12 @@ class DesktopTrayService with TrayListener, WindowListener {
     exit(0);
   }
 
+  Future<void> _showAndFocusWindow() async {
+    await windowManager.show();
+    await windowManager.focus();
+    WidgetsBinding.instance.scheduleForcedFrame();
+  }
+
   @override
   void onWindowClose() async {
     if (_trayReady) {
@@ -151,9 +158,22 @@ class DesktopTrayService with TrayListener, WindowListener {
   }
 
   @override
+  void onWindowFocus() {
+    if (Platform.isLinux) {
+      WidgetsBinding.instance.scheduleForcedFrame();
+    }
+  }
+
+  @override
+  void onWindowRestore() {
+    if (Platform.isLinux) {
+      WidgetsBinding.instance.scheduleForcedFrame();
+    }
+  }
+
+  @override
   void onTrayIconMouseDown() async {
-    await windowManager.show();
-    await windowManager.focus();
+    await _showAndFocusWindow();
   }
 
   @override
@@ -169,8 +189,7 @@ class DesktopTrayService with TrayListener, WindowListener {
   void onTrayMenuItemClick(MenuItem menuItem) async {
     switch (menuItem.key) {
       case 'show':
-        await windowManager.show();
-        await windowManager.focus();
+        await _showAndFocusWindow();
       case 'quit':
         await _quitCompletely();
     }
