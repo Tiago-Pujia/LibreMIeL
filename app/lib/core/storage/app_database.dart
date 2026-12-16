@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import '../models/miel_models.dart';
+import 'database_location.dart';
 
 part 'app_database.g.dart';
 
@@ -181,6 +182,7 @@ class AppDatabase extends _$AppDatabase {
             driftDatabase(
               name: 'libremiel',
               native: const DriftNativeOptions(
+                databaseDirectory: defaultLibreMielDatabaseDirectory,
                 shareAcrossIsolates: true,
                 setup: _configureSqliteConnection,
               ),
