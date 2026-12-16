@@ -448,7 +448,6 @@ class _HomeShellState extends ConsumerState<HomeShell>
       activeModuleSectionIndex: activeModuleSectionIndex,
       activeForoTopicId: activeForoTopicId,
       unreadAlertsCount: unreadCount,
-      onSelectHome: _goHome,
       onSelectNovedades: _goNovedades,
       onSelectAjustes: _goAjustes,
       onSelectModuleSection: _selectModuleSection,
@@ -1422,7 +1421,6 @@ class _MielSidebar extends ConsumerWidget {
     required this.activeModuleSectionIndex,
     required this.activeForoTopicId,
     required this.unreadAlertsCount,
-    required this.onSelectHome,
     required this.onSelectNovedades,
     required this.onSelectAjustes,
     required this.onSelectModuleSection,
@@ -1437,7 +1435,6 @@ class _MielSidebar extends ConsumerWidget {
   final int activeModuleSectionIndex;
   final String? activeForoTopicId;
   final int unreadAlertsCount;
-  final VoidCallback onSelectHome;
   final VoidCallback onSelectNovedades;
   final VoidCallback onSelectAjustes;
   final VoidCallback onOpenBulkDownload;
@@ -1522,12 +1519,6 @@ class _MielSidebar extends ConsumerWidget {
                   selected: false,
                   onTap: onOpenBulkDownload,
                 ),
-                _SidebarItem(
-                  icon: Icons.arrow_back,
-                  label: 'Materias Activas',
-                  selected: false,
-                  onTap: onSelectHome,
-                ),
               ],
             ),
           ),
@@ -1538,7 +1529,7 @@ class _MielSidebar extends ConsumerWidget {
     }
 
     // Menú lateral personalizado de LibreMIeL:
-    // Utilidades (Materias Activas) + Funcionalidades (Ajustes, Notificaciones, Respaldo offline) + enlaces externos abajo
+    // Funcionalidades (Ajustes, Notificaciones, Respaldo offline) + enlaces externos abajo
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1546,15 +1537,6 @@ class _MielSidebar extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.symmetric(vertical: 14),
             children: [
-              _SidebarHeading(title: 'Utilidades', palette: palette),
-              const SizedBox(height: 6),
-              _SidebarItem(
-                icon: Icons.home,
-                label: 'Materias Activas',
-                selected: section == BrowserShellSection.home,
-                onTap: onSelectHome,
-              ),
-              const SizedBox(height: 22),
               _SidebarHeading(title: 'Funcionalidades', palette: palette),
               const SizedBox(height: 6),
               _SidebarItem(

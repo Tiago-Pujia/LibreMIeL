@@ -176,9 +176,10 @@ void main() {
       expect(find.text('Mi perfil'), findsOneWidget);
       expect(find.text('Sincronizar'), findsNothing);
 
-      // Barra lateral exacta: Utilidades (Materias Activas), Funcionalidades (Ajustes, Notificaciones), Abrir MIeL web, Sitio web, Repositorio GitHub, Reportar Bug
-      expect(find.text('Utilidades'), findsOneWidget);
-      expect(find.text('Materias Activas'), findsOneWidget);
+      // Barra lateral sin "Materias Activas" (la casita del breadcrumb cumple esa función):
+      // Funcionalidades (Ajustes, Notificaciones, Respaldo offline), Abrir MIeL web, Sitio web, Repositorio GitHub, Reportar Bug
+      expect(find.text('Utilidades'), findsNothing);
+      expect(find.text('Materias Activas'), findsNothing);
       expect(find.text('Funcionalidades'), findsOneWidget);
       expect(find.text('Ajustes'), findsOneWidget);
       expect(find.text('Notificaciones'), findsOneWidget);
