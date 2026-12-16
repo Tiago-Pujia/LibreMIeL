@@ -107,33 +107,45 @@ python3 -m unittest discover -s scripts -v
 ### Emulador Android (AVD) para Pruebas Locales y Asistidas por IA
 
 El entorno cuenta con un dispositivo virtual oficial de Android configurado y acelerado por hardware (**KVM** en Linux):
-- **Nombre del AVD:** `LibreMIeL_Pixel7`
-- **Perfil de dispositivo:** Google Pixel 7 (pantalla 1080x2400)
-- **Imagen del sistema:** Android 14.0 (*UpsideDownCake*, API 34), arquitectura `x86_64` con Google APIs.
+- **Nombre del AVD:** `LibreMIeL_Pixel`
+- **Perfil de dispositivo:** Google Pixel (pantalla 1080x2400)
+- **Imagen del sistema:** Android 15 (API 35), arquitectura `x86_64` con Google APIs.
 
 #### Comandos útiles para operar el emulador:
 
 ```bash
+# Agregar Flutter y Android SDK al PATH si no están cargados en tu shell
+export PATH="$HOME/development/flutter/bin:$HOME/Android/Sdk/emulator:$HOME/Android/Sdk/platform-tools:$PATH"
+
 # Listar emuladores disponibles
 flutter emulators
 
-# Iniciar el emulador desde Flutter
-flutter emulators --launch LibreMIeL_Pixel7
+# Iniciar el emulador en Linux / Wayland (KDE Plasma, CachyOS, etc.)
+# Nota: el binario Qt5 del emulador no incluye plugin nativo de Wayland;
+# forzar XWayland con QT_QPA_PLATFORM=xcb evita cierres silenciosos al arrancar.
+QT_QPA_PLATFORM=xcb ~/Android/Sdk/emulator/emulator -avd LibreMIeL_Pixel -gpu host &
 
-# O iniciarlo directamente desde el binario del SDK (con aceleración por GPU):
-~/Android/Sdk/emulator/emulator -avd LibreMIeL_Pixel7
+# Verificar que el emulador ya esté conectado (debe figurar como "emulator-5554 device")
+adb wait-for-device && adb devices
 
-# Ejecutar LibreMIeL en el emulador con Hot Reload:
+# Ejecutar LibreMIeL en el emulador con Hot Reload (usar JDK 21 si el sistema tiene JDK 27+)
 cd app
-flutter run -d LibreMIeL_Pixel7
+export JAVA_HOME="/usr/lib/jvm/java-21-openjdk"
+export PATH="$JAVA_HOME/bin:$HOME/development/flutter/bin:$PATH"
+flutter run -d emulator-5554
+
+# Compilar APK release para celulares físicos ARM (arm64-v8a y armeabi-v7a)
+flutter build apk --release --target-platform android-arm64,android-arm
 
 # Capturar una imagen de la pantalla actual (inspección visual automatizada):
 ~/Android/Sdk/platform-tools/adb exec-out screencap -p > /tmp/screenshot.png
 
-# Instalar y abrir el APK compilado directamente:
-~/Android/Sdk/platform-tools/adb install app/build/app/outputs/flutter-apk/app-debug.apk
+# Instalar y abrir un APK compilado directamente:
+~/Android/Sdk/platform-tools/adb install -r app/build/app/outputs/flutter-apk/app-release.apk
 ~/Android/Sdk/platform-tools/adb shell am start -n io.github.tiago_pujia.libremiel/.MainActivity
 ```
+
+> **Tip:** si compilás el APK únicamente con `--target-platform android-arm64,android-arm` (celulares físicos), no lo instales sobre el emulador `x86_64`; para el emulador usá `flutter run -d emulator-5554` (o agregá `--release` para probarlo compilado).
 
 ---
 
