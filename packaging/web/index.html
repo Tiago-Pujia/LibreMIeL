@@ -11,11 +11,11 @@
     } catch {}
   </script>
   <title>LibreMIeL — Cliente abierto, gratuito y multiplataforma para MIeL (UNLaM)</title>
-  <meta name="description" content="Alternativa gratuita, libre, local-first y open source para usar MIeL desde Windows, Linux, Android y macOS. Notificaciones en tiempo real con navegación directa, modo offline ante caídas de MIeL, actualizador automático y sesión permanente.">
+  <meta name="description" content="Alternativa gratuita, libre, local-first y open source para usar MIeL desde Windows, Linux, Android y macOS. Notificaciones en tiempo real, acceso integrado a MIeL Histórico, modo offline ante caídas, actualizador automático y sesión permanente.">
   <meta name="theme-color" content="#009674" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0E2018" media="(prefers-color-scheme: dark)">
   <meta property="og:title" content="LibreMIeL — Cliente abierto y multiplataforma para MIeL">
-  <meta property="og:description" content="Notificaciones en tiempo real con navegación directa, modo offline ante caídas de MIeL, lectura y envío nativo, respaldo de foros y actualizador automático in-app en Windows, Linux, Android y macOS.">
+  <meta property="og:description" content="Notificaciones en tiempo real, consulta y respaldo de MIeL Histórico, modo offline ante caídas de MIeL, lectura y envío nativo y actualizador automático in-app en Windows, Linux, Android y macOS.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="assets/libremiel.png">
   <link rel="icon" type="image/png" href="assets/libremiel.png">
@@ -80,7 +80,7 @@
           </h1>
 
           <p class="hero-subtitle">
-            <strong>LibreMIeL</strong> es una alternativa gratuita, libre y de código abierto creada por y para estudiantes. Recibí notificaciones al instante, consultá tus materias incluso si MIeL está caído, enviá entregas, respaldá foros completos y olvidate de iniciar sesión cada vez.
+            <strong>LibreMIeL</strong> es una alternativa gratuita, libre y de código abierto creada por y para estudiantes. Recibí notificaciones al instante, consultá tus materias incluso si MIeL está caído, accedé a cuatrimestres anteriores en <strong>MIeL Histórico</strong>, enviá entregas, respaldá foros completos y olvidate de iniciar sesión cada vez.
           </p>
 
           <div class="hero-cta-group">
@@ -112,9 +112,9 @@
           <div class="hero-image-wrapper">
             <img
               src="assets/app-preview.png"
-              alt="Captura de pantalla real de la interfaz de LibreMIeL en escritorio con materias activas y notificaciones"
-              width="1410"
-              height="878"
+              alt="Captura de pantalla real de la interfaz de LibreMIeL en escritorio con materias activas y acceso a MIeL Histórico"
+              width="1282"
+              height="750"
               class="hero-app-image"
               loading="eager"
               decoding="async"
@@ -241,6 +241,20 @@
           <article class="feature-card">
             <div class="feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                <path d="M3 3v5h5"></path>
+                <path d="M12 7v5l4 2"></path>
+              </svg>
+            </div>
+            <h3>MIeL Histórico integrado</h3>
+            <p>
+              Detecta automáticamente los cuatrimestres e ingresos que cursaste, permitiéndote revisar materias, foros, mensajes y descargar apuntes de años anteriores en modo solo lectura con sesiones aisladas.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="23 4 23 10 17 10"></polyline>
                 <polyline points="1 20 1 14 7 14"></polyline>
                 <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
@@ -268,7 +282,7 @@
               <h3>Próximamente</h3>
             </div>
             <p>
-              <strong>Integración con MIeL Histórico</strong> para consultar y descargar material de cuatrimestres anteriores, <strong>asistente de estudio con IA</strong> (local o con tu propia clave) y <strong>soporte para iPhone y iPad (iOS/iPadOS)</strong>.
+              <strong>Asistente de estudio con IA</strong> (local o con tu propia clave) y <strong>soporte para iPhone y iPad (iOS/iPadOS)</strong>.
             </p>
           </div>
         </aside>
@@ -676,7 +690,7 @@
             <span class="section-eyebrow">Arquitectura 100% Local-First</span>
             <h2>Tus credenciales y apuntes nunca pasan por servidores de terceros</h2>
             <p>
-              LibreMIeL se conecta <strong>directamente desde tu dispositivo a <code>miel.unlam.edu.ar</code></strong> mediante HTTPS. No existe ningún servidor intermedio, telemetría ni base de datos externa: tus sesiones, caché offline, historial de notificaciones y archivos descargados viven únicamente en tu equipo.
+              LibreMIeL se conecta <strong>directamente desde tu dispositivo a <code>miel.unlam.edu.ar</code> y <code>mielhistorico.unlam.edu.ar</code></strong> mediante HTTPS, con sesiones y cookies aisladas por período. No existe ningún servidor intermedio, telemetría ni base de datos externa: tus sesiones, caché offline, historial de notificaciones y archivos descargados viven únicamente en tu equipo.
             </p>
             <ul class="privacy-list">
               <li>✅ <strong>Sin servidores intermedios:</strong> Conexión directa entre tu dispositivo y MIeL.</li>
