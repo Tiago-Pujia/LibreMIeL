@@ -38,9 +38,13 @@ String normalizeText(String input) {
   return buffer.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
-/// Limpia saltos de línea y espacios redundantes preservando el texto legible.
+/// Limpia saltos de línea, caracteres invisibles y espacios redundantes preservando el texto legible.
 String cleanWhitespace(String input) {
-  return input.replaceAll('\u00A0', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  return input
+      .replaceAll(RegExp(r'[\u200B-\u200D\uFEFF]'), '')
+      .replaceAll('\u00A0', ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 }
 
 /// Resuelve una URL relativa de MIeL a URL absoluta.

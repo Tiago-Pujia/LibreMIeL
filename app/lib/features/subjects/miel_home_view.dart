@@ -567,11 +567,11 @@ class _MielSubjectCardState extends State<_MielSubjectCard> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          widget.subject.name,
+                          widget.subject.displayName,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: widget.subject.name.length > 44
+                            fontSize: widget.subject.displayName.length > 44
                                 ? 13.5
                                 : 15,
                             fontWeight: FontWeight.w500,
@@ -611,7 +611,7 @@ class _MielSubjectCardState extends State<_MielSubjectCard> {
                   MielWebActionTarget(
                     url:
                         '$kMielBaseUrl${tool.pathForCommission(widget.subject.idComision)}',
-                    title: '${widget.subject.name} · ${tool.fullLabel}',
+                    title: '${widget.subject.displayName} · ${tool.fullLabel}',
                     onTrigger: () => widget.onOpenModule(tool),
                     child: _MielToolTile(
                       tool: tool,
@@ -649,7 +649,7 @@ class _MielSubjectCardState extends State<_MielSubjectCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      widget.subject.name,
+                      widget.subject.displayName,
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
@@ -695,7 +695,8 @@ class _MielSubjectCardState extends State<_MielSubjectCard> {
                       MielWebActionTarget(
                         url:
                             '$kMielBaseUrl${tool.pathForCommission(widget.subject.idComision)}',
-                        title: '${widget.subject.name} · ${tool.fullLabel}',
+                        title:
+                            '${widget.subject.displayName} · ${tool.fullLabel}',
                         onTrigger: () => widget.onOpenModule(tool),
                         child: _MielToolTile(
                           tool: tool,
@@ -717,7 +718,8 @@ class _MielSubjectCardState extends State<_MielSubjectCard> {
                           MielWebActionTarget(
                             url:
                                 '$kMielBaseUrl${tool.pathForCommission(widget.subject.idComision)}',
-                            title: '${widget.subject.name} · ${tool.fullLabel}',
+                            title:
+                                '${widget.subject.displayName} · ${tool.fullLabel}',
                             onTrigger: () => widget.onOpenModule(tool),
                             child: _MielToolTile(
                               tool: tool,
@@ -1175,9 +1177,9 @@ class _MielCourseDetailDialog extends ConsumerWidget {
               )
               .toList();
 
-    final courseTitle = (liveDetails?.courseTitle.isNotEmpty == true)
-        ? liveDetails!.courseTitle
-        : subject.name.toUpperCase();
+    final courseTitle = (liveDetails?.courseTitle.trim().isNotEmpty == true)
+        ? liveDetails!.courseTitle.trim()
+        : subject.displayName.toUpperCase();
     final courseCode = (liveDetails?.courseCode.isNotEmpty == true)
         ? liveDetails!.courseCode
         : subject.subjectCode;

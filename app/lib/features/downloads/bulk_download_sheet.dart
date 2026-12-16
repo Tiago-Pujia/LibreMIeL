@@ -1317,7 +1317,7 @@ class _SubjectSelectionRowState extends State<_SubjectSelectionRow> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      subj.name,
+                      subj.displayName,
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: widget.selected

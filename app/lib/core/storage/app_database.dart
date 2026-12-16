@@ -393,15 +393,20 @@ class AppDatabase extends _$AppDatabase {
     MielSubjectBadgeSummary summary,
     DateTime syncedAt,
   ) async {
+    final trimmedName = summary.name.trim();
+    final trimmedSubjectCode = summary.subjectCode.trim();
+    final trimmedCommissionCode = summary.commissionCode.trim();
+    final trimmedRoleLabel = summary.roleLabel.trim();
+
     final existing = await getSubject(summary.idComision);
     if (existing == null) {
       await into(subjects).insert(
         SubjectsCompanion.insert(
           idComision: summary.idComision,
-          name: summary.name,
-          subjectCode: Value(summary.subjectCode),
-          commissionCode: Value(summary.commissionCode),
-          roleLabel: Value(summary.roleLabel),
+          name: trimmedName,
+          subjectCode: Value(trimmedSubjectCode),
+          commissionCode: Value(trimmedCommissionCode),
+          roleLabel: Value(trimmedRoleLabel),
           isHiddenInMiel: Value(summary.isHidden),
           muted: Value(summary.isHidden),
           hasContenidos: Value(summary.hasContenidos),
@@ -423,10 +428,10 @@ class AppDatabase extends _$AppDatabase {
         subjects,
       )..where((t) => t.idComision.equals(summary.idComision))).write(
         SubjectsCompanion(
-          name: Value(summary.name),
-          subjectCode: Value(summary.subjectCode),
-          commissionCode: Value(summary.commissionCode),
-          roleLabel: Value(summary.roleLabel),
+          name: Value(trimmedName),
+          subjectCode: Value(trimmedSubjectCode),
+          commissionCode: Value(trimmedCommissionCode),
+          roleLabel: Value(trimmedRoleLabel),
           isHiddenInMiel: Value(summary.isHidden),
           hasContenidos: Value(summary.hasContenidos),
           hasAutoguia: Value(summary.hasAutoguia),
