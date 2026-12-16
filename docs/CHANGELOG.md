@@ -7,6 +7,21 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Added
+- **Mensajería — Selección rápida de todos los alumnos (sin docentes):**
+  - Se incorporó el botón check **Todos los alumnos** (`Sin docentes (N)`) junto a **Todos los tutores** en el redactor de Mensajería (`mensajeria_composer.dart`), seleccionando a todos los compañeros con un clic y excluyendo a docentes/tutores, con chip compacto de resumen y documentación en `README.md` y sitio web de presentación (`packaging/web/index.html`).
+
+### Changed
+- **Panel de Ajustes reorganizado y valores predeterminados (`settings_screen.dart`, `app_providers.dart`, `app_database.dart`):**
+  - Se eliminó la sección de **Sincronización** (la frecuencia de comprobación queda predeterminada en 15 minutos y el monitoreo de evaluaciones habilitado por defecto).
+  - Se habilitó el **Modo sin conexión** de forma predeterminada para nuevas sesiones/instalaciones.
+  - Se reordenaron todas las opciones en 5 bloques claros con encabezados iconográficos: *Navegación y lectura*, *Notificaciones en foros*, *Modo sin conexión y almacenamiento*, *Sistema y actualizaciones* y *Cuenta y sesión*.
+
+### Fixed
+- **Instancia única en Linux (`my_application.cc`, `libremiel.desktop`):** se removió `G_APPLICATION_NON_UNIQUE` para evitar procesos e íconos duplicados en bandeja (CachyOS / Linux) al volver a lanzar la aplicación desde el buscador; ahora reactiva y enfoca la ventana oculta existente.
+- **Velocidad de apertura de pestañas (`miel_client.dart`, `module_providers.dart`, `app_database.dart`, `offline_media_service.dart`):** se implementó cola secuencial priorizada (`high` para navegación interactiva sobre `normal` para avatares y `low` para sincronización/precarga), caché HTML de sesión con TTL e invalidación limpia, consulta SQL `SUM(size_bytes)` sin cargar HTML en memoria y conteo asíncrono de caché de medios.
+- **Renderizado HTML y tablas en Mensajería y Foros (`miel_rich_text.dart`):** soporte nativo para `<table>` (incluyendo tablas pegadas desde planillas sin `<th>`), listas ordenadas/desordenadas, bloques `<pre><code>`, `<blockquote>`, encabezados `h1`–`h6`, `<hr>`, tachado y estilos inline bajo `SelectionArea`.
+
 ## [0.3.0] - 2026-11-25
 
 ### Added
