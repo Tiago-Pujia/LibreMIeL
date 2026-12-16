@@ -536,84 +536,96 @@ class _MielSubjectCardState extends State<_MielSubjectCard> {
     List<MielToolKind> tools,
     String subtitle,
   ) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 74),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          // Columna izquierda fija (318px) para que las herramientas no se desplacen al organizar
-          SizedBox(
-            width: 318,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          widget.subject.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: widget.subject.name.length > 34
-                                ? 13.5
-                                : 15,
-                            fontWeight: FontWeight.w500,
-                            height: 1.3,
-                            color: palette.textPrimary,
-                          ),
-                        ),
-                        if (subtitle.isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: palette.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  _buildCardTrailingAction(palette),
-                ],
-              ),
-            ),
-          ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Ancho responsivo pero consistente entre tarjetas: aprovecha el
+        // espacio horizontal disponible en escritorio para evitar saltos de
+        // línea innecesarios en títulos largos (ej. "Álgebra y Geometría
+        // Analítica II") manteniendo alineada la columna de herramientas.
+        final titleColumnWidth = (constraints.maxWidth * 0.38).clamp(
+          330.0,
+          460.0,
+        );
 
-          // Columna derecha: barra horizontal de herramientas (86×74px)
-          Expanded(
-            child: Wrap(
-              alignment: WrapAlignment.start,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final tool in tools)
-                  MielWebActionTarget(
-                    url:
-                        '$kMielBaseUrl${tool.pathForCommission(widget.subject.idComision)}',
-                    title: '${widget.subject.name} · ${tool.fullLabel}',
-                    onTrigger: () => widget.onOpenModule(tool),
-                    child: _MielToolTile(
-                      tool: tool,
-                      badgeCount: widget.subject.badgeFor(tool),
-                      width: 86,
-                      height: 74,
-                      onTap: () => widget.onOpenModule(tool),
-                    ),
+        return ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 74),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: titleColumnWidth,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              widget.subject.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: widget.subject.name.length > 44
+                                    ? 13.5
+                                    : 15,
+                                fontWeight: FontWeight.w500,
+                                height: 1.3,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                            if (subtitle.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      _buildCardTrailingAction(palette),
+                    ],
                   ),
-              ],
-            ),
+                ),
+              ),
+
+              // Columna derecha: barra horizontal de herramientas (86×74px)
+              Expanded(
+                child: Wrap(
+                  alignment: WrapAlignment.start,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final tool in tools)
+                      MielWebActionTarget(
+                        url:
+                            '$kMielBaseUrl${tool.pathForCommission(widget.subject.idComision)}',
+                        title: '${widget.subject.name} · ${tool.fullLabel}',
+                        onTrigger: () => widget.onOpenModule(tool),
+                        child: _MielToolTile(
+                          tool: tool,
+                          badgeCount: widget.subject.badgeFor(tool),
+                          width: 86,
+                          height: 74,
+                          onTap: () => widget.onOpenModule(tool),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 

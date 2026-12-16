@@ -221,8 +221,13 @@ void main() {
       expect(find.text('Calendario'), findsNothing);
       expect(find.text('Biblioteca BiDi'), findsNothing);
 
-      // Tarjeta sin botón Chat, con campana al lado de los 3 puntitos
-      expect(find.text('Fundamentos de Sistemas Embebidos'), findsOneWidget);
+      // Tarjeta sin botón Chat, con campana al lado de los 3 puntitos y columna de título ampliada en escritorio
+      final subjectTitleFinder = find.text('Fundamentos de Sistemas Embebidos');
+      expect(subjectTitleFinder, findsOneWidget);
+      expect(
+        tester.getSize(subjectTitleFinder).width,
+        greaterThanOrEqualTo(280),
+      );
       expect(find.text('Chat'), findsNothing);
       expect(find.byIcon(Icons.more_vert), findsOneWidget);
 
