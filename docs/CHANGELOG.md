@@ -16,7 +16,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   - Se eliminó la sección de **Sincronización** (la frecuencia de comprobación queda predeterminada en 15 minutos y el monitoreo de evaluaciones habilitado por defecto).
   - Se habilitó el **Modo sin conexión** de forma predeterminada para nuevas sesiones/instalaciones.
   - Se reordenaron todas las opciones en 5 bloques claros con encabezados iconográficos: *Navegación y lectura*, *Notificaciones en foros*, *Modo sin conexión y almacenamiento*, *Sistema y actualizaciones* y *Cuenta y sesión*.
-- **Barra lateral izquierda simplificada (`home_shell.dart`):** se eliminó el botón redundante **Materias Activas** (y el encabezado *Utilidades*) de la barra lateral en todas las pestañas, manteniendo el acceso directo de la casita en la barra de navegación superior.
+- **Barra lateral izquierda y cabecera simplificadas (`home_shell.dart`):**
+  - Se eliminó el botón redundante **Materias Activas** (y el encabezado *Utilidades*) de la barra lateral en todas las pestañas, manteniendo el acceso directo de la casita en la barra de navegación superior.
+  - La sección **Funcionalidades** (*Ajustes*, *Notificaciones* y *Respaldo offline*) ahora permanece siempre visible en la barra lateral incluso al navegar dentro de módulos.
+  - Se eliminaron los botones redundantes de **Sincronizar** y **Ajustes** de la esquina superior derecha de la barra verde (la recarga y el menú lateral ya cubren esas acciones).
+- **Respaldo offline rediseñado (`bulk_download_sheet.dart`, `navigation_history_entry.dart`):** pasó de ser un diálogo modal angosto a una vista completa integrada en la ventana (`BulkDownloadScreen`) con layout responsivo de 2 columnas en escritorio, filtro rápido de materias, toggles planos, pills de formatos de foro, resumen en vivo y tablero de progreso con estética nativa de LibreMIeL.
 
 ### Fixed
 - **Instancia única y repintado en Linux/Wayland (`my_application.cc`, `libremiel.desktop`, `desktop_tray_service.dart`):** se removió `G_APPLICATION_NON_UNIQUE` para evitar procesos e íconos duplicados en bandeja (CachyOS / Linux) al volver a lanzar la aplicación desde el buscador, y se agregó un repintado forzado de `FlView` al restaurar/mapear la ventana oculta para evitar pantalla negra hasta moverla en Wayland/KWin.
