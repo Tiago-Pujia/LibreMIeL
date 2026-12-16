@@ -1445,42 +1445,45 @@ class _MielSidebar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = MielPalette.of(context);
+    final isInModule =
+        section == BrowserShellSection.module && activeSubject != null;
 
-    // Dentro de un módulo (Fase 2), el sidebar replica el sub-menú del módulo en MIeL
-    if (section == BrowserShellSection.module && activeSubject != null) {
-      final items = mielSectionsForTool(activeTool);
+    final moduleItems = isInModule ? mielSectionsForTool(activeTool) : const [];
 
-      // En Foros, listar los temas abiertos de la materia (en vivo o desde caché local)
-      final liveForoTopics = activeTool == MielToolKind.foro
-          ? (ref.watch(foroTemasProvider(activeSubject!.idComision)).value ??
-                const <ForumTopicSummary>[])
-          : const <ForumTopicSummary>[];
-      final cachedForoTopics =
-          (activeTool == MielToolKind.foro && liveForoTopics.isEmpty)
-          ? (ref
-                    .watch(
-                      subjectSnapshotsProvider((
-                        idComision: activeSubject!.idComision,
-                        module: 'foro_temas',
-                      )),
-                    )
-                    .value ??
-                const <SnapshotEntry>[])
-          : const <SnapshotEntry>[];
+    // En Foros, listar los temas abiertos de la materia (en vivo o desde caché local)
+    final liveForoTopics = isInModule && activeTool == MielToolKind.foro
+        ? (ref.watch(foroTemasProvider(activeSubject!.idComision)).value ??
+              const <ForumTopicSummary>[])
+        : const <ForumTopicSummary>[];
+    final cachedForoTopics =
+        (isInModule &&
+            activeTool == MielToolKind.foro &&
+            liveForoTopics.isEmpty)
+        ? (ref
+                  .watch(
+                    subjectSnapshotsProvider((
+                      idComision: activeSubject!.idComision,
+                      module: 'foro_temas',
+                    )),
+                  )
+                  .value ??
+              const <SnapshotEntry>[])
+        : const <SnapshotEntry>[];
 
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            children: [
+              if (isInModule) ...[
                 _SidebarHeading(title: activeTool.fullLabel, palette: palette),
                 const SizedBox(height: 6),
-                for (var i = 0; i < items.length; i++)
+                for (var i = 0; i < moduleItems.length; i++)
                   _SidebarItem(
-                    icon: items[i].icon,
-                    label: items[i].label,
+                    icon: moduleItems[i].icon,
+                    label: moduleItems[i].label,
                     selected:
                         i == activeModuleSectionIndex &&
                         activeForoTopicId == null,
@@ -1507,36 +1510,13 @@ class _MielSidebar extends ConsumerWidget {
                       onTap: () => onSelectForoTopic(topic.itemId),
                     ),
                 ],
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Divider(color: palette.divider, height: 1),
                 ),
-                const SizedBox(height: 10),
-                _SidebarItem(
-                  icon: Icons.download_for_offline_outlined,
-                  label: 'Respaldo offline',
-                  selected: false,
-                  onTap: onOpenBulkDownload,
-                ),
+                const SizedBox(height: 14),
               ],
-            ),
-          ),
-          Divider(color: palette.divider, height: 1),
-          _SidebarFooterLinks(onOpenExternal: onOpenExternal),
-        ],
-      );
-    }
-
-    // Menú lateral personalizado de LibreMIeL:
-    // Funcionalidades (Ajustes, Notificaciones, Respaldo offline) + enlaces externos abajo
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            children: [
               _SidebarHeading(title: 'Funcionalidades', palette: palette),
               const SizedBox(height: 6),
               _SidebarItem(
