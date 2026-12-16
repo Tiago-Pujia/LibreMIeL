@@ -3,7 +3,9 @@
 
   const REPO_OWNER = "Tiago-Pujia";
   const REPO_NAME = "LibreMIeL";
-  const RELEASES_PAGE = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
+  const FALLBACK_VERSION = "0.4.0";
+  const RELEASE_CACHE_KEY = "libremiel_latest_release_v1";
+  const RELEASES_DIRECT_BASE = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest/download`;
   const API_LATEST = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
   const API_LIST = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=1`;
 
@@ -12,7 +14,7 @@
       name: "Windows",
       recommendedSuffix: "-windows-x64-setup.exe",
       heroLabel: "Descargar para Windows (.exe)",
-      hint: "Instalador para Windows 10 / 11 (x86_64 y ARM64)."
+      hint: "Instalador para Windows 10 / 11 (x86_64)."
     },
     linux: {
       name: "Linux",
@@ -247,7 +249,11 @@
     }
     if (heroBtn) {
       heroBtn.dataset.assetSuffix = info.recommendedSuffix;
-      heroBtn.href = `#panel-${detectedOs}`;
+      heroBtn.setAttribute("download", "");
+      heroBtn.href = buildDirectDownloadUrl(
+        FALLBACK_VERSION,
+        info.recommendedSuffix
+      );
     }
     if (heroHint) {
       heroHint.textContent = info.hint;
@@ -255,8 +261,85 @@
   }
 
   /* ========================================================================
-     4. Sincronización Dinámica con GitHub Releases
+     4. Sincronización Dinámica y Descargas Directas de GitHub Releases
      ======================================================================== */
+  function buildDirectDownloadUrl(cleanVersion, suffix) {
+    if (suffix === "SHA256SUMS.txt") {
+      return `${RELEASES_DIRECT_BASE}/SHA256SUMS.txt`;
+    }
+    return `${RELEASES_DIRECT_BASE}/LibreMIeL-${cleanVersion}${suffix}`;
+  }
+
+  function compareSemver(a, b) {
+    const pa = String(a).replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+    const pb = String(b).replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < 3; i += 1) {
+      const diff = (pa[i] || 0) - (pb[i] || 0);
+      if (diff !== 0) return diff;
+    }
+    return 0;
+  }
+
+  function applyVersionTemplates(cleanVersion) {
+    const templates = document.querySelectorAll("[data-filename-template]");
+    for (const codeEl of templates) {
+      const tpl = codeEl.dataset.filenameTemplate;
+      if (tpl) {
+        codeEl.textContent = tpl.replace("{ver}", cleanVersion);
+      }
+    }
+  }
+
+  function applyFallbackDirectLinks(cleanVersion) {
+    applyVersionTemplates(cleanVersion);
+    const assetLinks = document.querySelectorAll("a[data-asset-suffix]");
+    for (const link of assetLinks) {
+      const suffix = link.dataset.assetSuffix;
+      if (!suffix) continue;
+      link.href = buildDirectDownloadUrl(cleanVersion, suffix);
+      link.setAttribute("download", "");
+    }
+  }
+
+  function readCachedRelease() {
+    try {
+      const raw = localStorage.getItem(RELEASE_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || !parsed.tag_name) {
+        return null;
+      }
+      if (compareSemver(parsed.tag_name, FALLBACK_VERSION) < 0) {
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeCachedRelease(release) {
+    try {
+      if (!release || !release.tag_name) return;
+      localStorage.setItem(
+        RELEASE_CACHE_KEY,
+        JSON.stringify({
+          tag_name: release.tag_name,
+          published_at: release.published_at || null,
+          assets: Array.isArray(release.assets)
+            ? release.assets.map((a) => ({
+                name: a.name,
+                size: a.size,
+                browser_download_url: a.browser_download_url
+              }))
+            : []
+        })
+      );
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+  }
+
   function formatBytes(bytes) {
     if (!Number.isFinite(bytes) || bytes <= 0) return "";
     const mb = bytes / (1024 * 1024);
@@ -285,10 +368,13 @@
   }
 
   function applyReleaseData(release) {
-    if (!release || typeof release !== "object") return;
+    if (!release || typeof release !== "object") return false;
 
     const rawTag = String(release.tag_name || "").trim();
-    const cleanVersion = rawTag.replace(/^v/i, "") || "0.4.0";
+    const cleanVersion = rawTag.replace(/^v/i, "") || FALLBACK_VERSION;
+    if (compareSemver(cleanVersion, FALLBACK_VERSION) < 0) {
+      return false;
+    }
     const displayTag = rawTag.startsWith("v") ? rawTag : `v${cleanVersion}`;
 
     const versionPill = document.getElementById("header-version-pill");
@@ -306,13 +392,7 @@
       statusText.textContent = `Última versión disponible: ${displayTag} (publicada el ${dateStr}). Todos los paquetes cuentan con verificación SHA-256.`;
     }
 
-    const templates = document.querySelectorAll("[data-filename-template]");
-    for (const codeEl of templates) {
-      const tpl = codeEl.dataset.filenameTemplate;
-      if (tpl) {
-        codeEl.textContent = tpl.replace("{ver}", cleanVersion);
-      }
-    }
+    applyVersionTemplates(cleanVersion);
 
     const assets = Array.isArray(release.assets) ? release.assets : [];
     const assetLinks = document.querySelectorAll("a[data-asset-suffix]");
@@ -327,21 +407,36 @@
 
       if (matched && matched.browser_download_url) {
         link.href = matched.browser_download_url;
+        link.setAttribute("download", "");
         const sizeEl = document.querySelector(`[data-size-for="${suffix}"]`);
         if (sizeEl && matched.size) {
           sizeEl.textContent = formatBytes(matched.size);
         }
-      } else if (release.html_url) {
-        link.href = release.html_url;
       } else {
-        link.href = RELEASES_PAGE;
+        // Fallback determinístico sin pasar por /releases/latest HTML
+        link.href = buildDirectDownloadUrl(cleanVersion, suffix);
+        link.setAttribute("download", "");
       }
     }
+
+    return true;
+  }
+
+  // Enlaces directos garantizados antes de consultar la API de GitHub
+  const cachedRelease = readCachedRelease();
+  if (cachedRelease) {
+    applyReleaseData(cachedRelease);
+  } else {
+    applyFallbackDirectLinks(FALLBACK_VERSION);
   }
 
   fetchLatestRelease()
-    .then(applyReleaseData)
+    .then((release) => {
+      if (release && applyReleaseData(release)) {
+        writeCachedRelease(release);
+      }
+    })
     .catch(() => {
-      // Sin conexión o límite de API: se mantienen los enlaces seguros a /releases/latest
+      // Sin conexión o límite de API (403): se conservan las descargas directas
     });
 })();
