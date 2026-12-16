@@ -565,3 +565,92 @@ const String fixtureEvaluaciones6Columnas = '''
   </tbody>
 </table>
 ''';
+
+const String fixtureMielHistoricoIndex = '''
+<!DOCTYPE html>
+<html>
+<head><title>MIeL Histórico</title></head>
+<body class="w3-light-grey">
+  <div class="w3-container w3-center">
+    <div class="w3-content">
+      <div class="w3-container w3-center w3-padding-16">
+        <h3><b>Cursos regulares 2026</b> (grado y posgrado)</h3>
+      </div>
+      <div class="w3-row-padding">
+        <div class="w3-third">
+          <a href="https://mielhistorico.unlam.edu.ar/1C2026/">
+            <div><h5>Primer cuatrimestre</h5></div>
+          </a>
+        </div>
+      </div>
+
+      <div class="w3-container w3-center w3-padding-16">
+        <h3><b>Cursos regulares 2025</b> (grado y posgrado)</h3>
+      </div>
+      <div class="w3-row-padding">
+        <div class="w3-third">
+          <a href="https://mielhistorico.unlam.edu.ar/1C2025/">
+            <div><h5>Primer cuatrimestre</h5></div>
+          </a>
+        </div>
+        <div class="w3-third">
+          <a href="https://mielhistorico.unlam.edu.ar/2C2025/">
+            <div><h5>Segundo cuatrimestre</h5></div>
+          </a>
+        </div>
+        <div class="w3-third">
+          <a href="https://mielhistorico.unlam.edu.ar/3C2025/">
+            <div><h5>Tercer cuatrimestre</h5></div>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="w3-content">
+      <div class="w3-container w3-center w3-padding-16">
+        <h3>Cursos de Ingreso anteriores</h3>
+      </div>
+      <div class="w3-row-padding">
+        <div class="w3-third">
+          <a href="https://mielhistorico.unlam.edu.ar/INGRESO2026/">
+            <div><h5>Ingreso 2026</h5></div>
+          </a>
+        </div>
+        <div class="w3-third">
+          <a href="https://mielhistorico.unlam.edu.ar/INGRESO2025/">
+            <div><h5>Ingreso 2025</h5></div>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer>
+    <a href="https://www.unlam.edu.ar/">Sitio web UNLaM</a>
+    <a href="https://miel.unlam.edu.ar/">Ir a MIeL de Grado</a>
+  </footer>
+</body>
+</html>
+''';
+
+const String fixtureHistoricoInterno = '''
+<html>
+<head><title>MIeL | Histórico</title></head>
+<body>
+  <header id="encabezado">
+    <a href="https://mielhistorico.unlam.edu.ar/1C2026/perfil/datos/" class="fotoPerfil" style="background-image: url('/1C2026/vista/imagenes/foto_perfil.jpg');"></a>
+  </header>
+  <div class="nombreUsuario">ALUMNO, HISTORICO<br></div>
+  <div class="materia-bloque" data-id="20097240">
+    <div class="w3-slarge materia-titulo">ANALISIS MATEMATICO I</div>
+    <div class="w3-small">1023 - Com: 01-2900 - Alumno/a</div>
+    <div class="materia-herramientas">
+      <a href="https://mielhistorico.unlam.edu.ar/1C2026/contenido/archivos/comision/20097240">Contenidos <span class="w3-badge w3-red">3</span></a>
+      <a href="https://mielhistorico.unlam.edu.ar/1C2026/portafolio/practicas/comision/20097240">Portafolio</a>
+      <a href="https://mielhistorico.unlam.edu.ar/1C2026/mensajeria/entrada/comision/20097240">Mensajes <span class="w3-badge w3-red">2</span></a>
+      <a href="https://mielhistorico.unlam.edu.ar/1C2026/forov2/temas/comision/20097240">Foro</a>
+      <a href="https://mielhistorico.unlam.edu.ar/1C2026/evaluacion/evaluaciones/comision/20097240">Evaluación</a>
+    </div>
+  </div>
+</body>
+</html>
+''';
