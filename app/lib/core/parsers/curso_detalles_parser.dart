@@ -119,6 +119,7 @@ CourseDetails parseCursoDetallesHtml(String rawHtml, String idComision) {
   var term = '';
   var modality = '';
   var modalityHelpUrl = '';
+  var schedule = '';
   var classroom = '';
   var classroomSubtext = '';
   var department = '';
@@ -152,6 +153,10 @@ CourseDetails parseCursoDetallesHtml(String rawHtml, String idComision) {
       } else {
         modality = cleanWhitespace(valCol.text);
       }
+    } else if (label.startsWith('dia y horario') ||
+        label.startsWith('fecha y horario') ||
+        label.startsWith('horario')) {
+      schedule = cleanWhitespace(valCol.text);
     } else if (label.startsWith('aula')) {
       final sub = valCol.querySelector('.cursiva, .w3-small, em, i');
       if (sub != null) {
@@ -183,6 +188,10 @@ CourseDetails parseCursoDetallesHtml(String rawHtml, String idComision) {
         term = cleanWhitespace(text.split(':').skip(1).join(':'));
       } else if (lower.startsWith('modalidad:')) {
         modality = cleanWhitespace(text.split(':').skip(1).join(':'));
+      } else if (lower.startsWith('dia y horario:') ||
+          lower.startsWith('fecha y horario:') ||
+          lower.startsWith('horario:')) {
+        schedule = cleanWhitespace(text.split(':').skip(1).join(':'));
       } else if (lower.startsWith('aula:')) {
         classroom = cleanWhitespace(text.split(':').skip(1).join(':'));
       } else if (lower.startsWith('codigo de curso:') ||
@@ -205,6 +214,7 @@ CourseDetails parseCursoDetallesHtml(String rawHtml, String idComision) {
     term: term,
     modality: modality,
     modalityHelpUrl: modalityHelpUrl,
+    schedule: schedule,
     classroom: classroom,
     classroomSubtext: classroomSubtext,
     department: department,

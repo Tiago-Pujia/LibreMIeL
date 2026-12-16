@@ -237,6 +237,7 @@ class CourseDetails {
     this.term = '',
     this.modality = '',
     this.modalityHelpUrl = '',
+    this.schedule = '',
     this.classroom = '',
     this.classroomSubtext = '',
     this.department = '',
@@ -250,6 +251,7 @@ class CourseDetails {
   final String term;
   final String modality;
   final String modalityHelpUrl;
+  final String schedule;
   final String classroom;
   final String classroomSubtext;
   final String department;

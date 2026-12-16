@@ -72,25 +72,33 @@ InternoOverview parseInternoHtml(String rawHtml) {
 
     final isHidden = block.classes.contains('materia-bloque-oculta');
 
-    // Línea descriptiva (ej. "3622 - Com: 12-6300 - Alumno/a" o "Com: 01-2900")
+    // Línea descriptiva:
+    // - Cursada: "3622 - Com: 12-6300 - Alumno/a" o "Com: 01-2900"
+    // - Finales: "3659 - Com: MESA: 139764-B - Alumno/a" (comisión con espacios)
     var subjectCode = '';
     var commissionCode = '';
     var roleLabel = '';
     for (final small in block.querySelectorAll('.w3-small')) {
       final rawMeta = cleanWhitespace(small.text);
-      final comMatch = RegExp(r'Com:\s*(\S+)').firstMatch(rawMeta);
-      if (comMatch != null) {
-        commissionCode = comMatch.group(1)!.trim();
-        final fullMeta = RegExp(
-          r'^(?:(.+?)\s+-\s+)?Com:\s*(\S+)(?:\s+-\s+(.+))?$',
-        ).firstMatch(rawMeta);
-        if (fullMeta != null) {
-          subjectCode = cleanWhitespace(fullMeta.group(1) ?? '');
-          commissionCode = cleanWhitespace(fullMeta.group(2) ?? commissionCode);
-          roleLabel = cleanWhitespace(fullMeta.group(3) ?? '');
-        }
-        break;
+      final comIdx = rawMeta.indexOf('Com:');
+      if (comIdx == -1) continue;
+
+      final beforeCom = cleanWhitespace(rawMeta.substring(0, comIdx));
+      if (beforeCom.isNotEmpty) {
+        subjectCode = cleanWhitespace(
+          beforeCom.replaceFirst(RegExp(r'\s*-\s*$'), ''),
+        );
       }
+
+      final afterCom = cleanWhitespace(rawMeta.substring(comIdx + 4));
+      final sepIdx = afterCom.lastIndexOf(' - ');
+      if (sepIdx != -1) {
+        commissionCode = cleanWhitespace(afterCom.substring(0, sepIdx));
+        roleLabel = cleanWhitespace(afterCom.substring(sepIdx + 3));
+      } else {
+        commissionCode = afterCom;
+      }
+      break;
     }
 
     var contenidosBadge = 0;

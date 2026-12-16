@@ -1189,6 +1189,7 @@ class _MielCourseDetailDialog extends ConsumerWidget {
                   : ''));
     final modality = liveDetails?.modality ?? '';
     final modalityHelpUrl = liveDetails?.modalityHelpUrl ?? '';
+    final schedule = liveDetails?.schedule ?? '';
     final classroom = liveDetails?.classroom ?? '';
     final classroomSubtext = liveDetails?.classroomSubtext ?? '';
     final department = liveDetails?.department ?? '';
@@ -1312,6 +1313,18 @@ class _MielCourseDetailDialog extends ConsumerWidget {
                               ),
                             ],
                           ],
+                        ),
+                      ),
+                    if (schedule.isNotEmpty)
+                      _DetailRow(
+                        label: 'Día y horario',
+                        palette: palette,
+                        child: Text(
+                          schedule,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: palette.textPrimary,
+                          ),
                         ),
                       ),
                     if (classroom.isNotEmpty)
