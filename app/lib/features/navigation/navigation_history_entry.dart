@@ -4,7 +4,7 @@ import '../../core/models/miel_models.dart';
 import '../../core/network/miel_client.dart' show kMielBaseUrl;
 
 /// Secciones principales de alto nivel dentro del shell de LibreMIeL.
-enum BrowserShellSection { home, novedades, ajustes, module }
+enum BrowserShellSection { home, novedades, ajustes, respaldo, module }
 
 /// Sub-estado de navegación interna dentro del lector de Mensajería.
 @immutable
@@ -103,6 +103,15 @@ class NavigationHistoryEntry {
   const NavigationHistoryEntry.ajustes({double scrollOffset = 0.0})
     : this(section: BrowserShellSection.ajustes, scrollOffset: scrollOffset);
 
+  const NavigationHistoryEntry.respaldo({
+    String? subjectId,
+    double scrollOffset = 0.0,
+  }) : this(
+         section: BrowserShellSection.respaldo,
+         subjectId: subjectId,
+         scrollOffset: scrollOffset,
+       );
+
   const NavigationHistoryEntry.module({
     required String subjectId,
     required MielToolKind tool,
@@ -142,6 +151,8 @@ class NavigationHistoryEntry {
         return 'novedades:${novedadesModuleFilter ?? 'all'}';
       case BrowserShellSection.ajustes:
         return 'ajustes';
+      case BrowserShellSection.respaldo:
+        return subjectId != null ? 'respaldo:$subjectId' : 'respaldo';
       case BrowserShellSection.module:
         final sId = subjectId ?? '0';
         final tName = tool.name;
@@ -160,6 +171,7 @@ class NavigationHistoryEntry {
     switch (section) {
       case BrowserShellSection.home:
       case BrowserShellSection.novedades:
+      case BrowserShellSection.respaldo:
         return '$kMielBaseUrl/principal/interno/';
       case BrowserShellSection.ajustes:
         return '$kMielBaseUrl/perfil/datos/';

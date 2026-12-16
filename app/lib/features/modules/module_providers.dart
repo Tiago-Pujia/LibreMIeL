@@ -824,6 +824,7 @@ void invalidateRouteProviders(
   }
 
   if (entry.section == BrowserShellSection.ajustes ||
+      entry.section == BrowserShellSection.respaldo ||
       entry.subjectId == null ||
       entry.subjectId!.isEmpty) {
     return;

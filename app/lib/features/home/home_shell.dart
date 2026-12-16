@@ -334,6 +334,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
     _navigateTo(const NavigationHistoryEntry.ajustes());
   }
 
+  void _goRespaldo({String? initialSubjectId}) {
+    _navigateTo(NavigationHistoryEntry.respaldo(subjectId: initialSubjectId));
+  }
+
   void _openUserProfile(AppSessionState session, List<Subject> subjects) {
     _goAjustes(initialTab: MielProfileTab.datosPersonales);
   }
@@ -461,8 +465,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
         );
       },
       onOpenBulkDownload: () {
-        _closeDrawerIfOpen();
-        showBulkDownloadDialog(context, initialSubject: activeSubject);
+        _goRespaldo(initialSubjectId: activeSubject?.idComision);
       },
       onOpenExternal: _openExternal,
     );
@@ -483,6 +486,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
       BrowserShellSection.ajustes => SettingsScreen(
         initialTab: _settingsInitialTab,
         onGoHome: _goHome,
+      ),
+      BrowserShellSection.respaldo => BulkDownloadScreen(
+        initialSubjectId: currentEntry.subjectId,
+        scrollController: _contentScrollController,
       ),
       BrowserShellSection.module => ModuleReaderHost(
         subject: activeSubject!,
@@ -929,6 +936,7 @@ class _MielDoubleHeader extends StatelessWidget {
                     BrowserShellSection.home => 'Menú principal',
                     BrowserShellSection.novedades => 'Notificaciones',
                     BrowserShellSection.ajustes => 'Menú principal',
+                    BrowserShellSection.respaldo => 'Respaldo offline',
                     BrowserShellSection.module => 'Menú principal',
                   },
                   onTap: onGoHome,
@@ -1501,7 +1509,7 @@ class _MielSidebar extends ConsumerWidget {
               _SidebarItem(
                 icon: Icons.download_for_offline_outlined,
                 label: 'Respaldo offline',
-                selected: false,
+                selected: section == BrowserShellSection.respaldo,
                 onTap: onOpenBulkDownload,
               ),
             ],
