@@ -2,11 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/downloads/bulk_download_manager.dart';
@@ -236,21 +234,17 @@ class _BulkDownloadScreenState extends ConsumerState<BulkDownloadScreen> {
       await dir.create(recursive: true);
     }
 
-    try {
-      if (!kIsWeb) {
-        if (Platform.isLinux) {
-          await Process.run('xdg-open', [_destinationPath]);
-          return;
-        } else if (Platform.isMacOS) {
-          await Process.run('open', [_destinationPath]);
-          return;
-        } else if (Platform.isWindows) {
-          await Process.run('explorer.exe', [_destinationPath]);
-          return;
-        }
-      }
-      await launchUrl(Uri.directory(_destinationPath));
-    } catch (_) {}
+    final opened = await ref
+        .read(fileDownloadServiceProvider)
+        .openFolder(_destinationPath);
+    if (!opened && mounted) {
+      showMielStatusToast(
+        context,
+        message:
+            'No se pudo abrir la carpeta de descargas en este dispositivo.',
+        isError: true,
+      );
+    }
   }
 
   void _resetAfterFinished() {

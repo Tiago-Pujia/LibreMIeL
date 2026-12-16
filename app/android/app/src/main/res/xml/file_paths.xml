@@ -4,4 +4,5 @@
     <cache-path name="internal_cache" path="."/>
     <files-path name="internal_files" path="."/>
     <external-files-path name="external_files" path="."/>
+    <external-path name="external_downloads" path="Download"/>
 </paths>

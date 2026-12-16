@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -730,6 +728,7 @@ class _ContenidosViewState extends ConsumerState<ContenidosView> {
 
     // Integración con Fase 4 (DownloadedResources): si hay copia local en disco y estamos offline, abrirla directo
     final db = ref.read(databaseProvider);
+    final downloadService = ref.read(fileDownloadServiceProvider);
     final localRec = await db.getDownloadedResource(
       idComision: item.idComision,
       module: 'contenidos',
@@ -737,14 +736,13 @@ class _ContenidosViewState extends ConsumerState<ContenidosView> {
     );
     final hasLocalFile =
         localRec != null &&
-        localRec.localPath.isNotEmpty &&
-        File(localRec.localPath).existsSync();
+        await downloadService.doesDownloadedFileExist(localRec.localPath);
 
     if (isOffline) {
       if (hasLocalFile) {
-        final opened = await ref
-            .read(fileDownloadServiceProvider)
-            .openDownloadedFile(localRec.localPath);
+        final opened = await downloadService.openDownloadedFile(
+          localRec.localPath,
+        );
         if (context.mounted) {
           showMielStatusToast(
             context,

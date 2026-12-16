@@ -704,21 +704,10 @@ SnackBar _buildMielDownloadSnackBar({
       borderRadius: BorderRadius.circular(4),
       side: BorderSide(color: borderColor, width: 1.2),
     ),
-    content: Row(
-      children: [
-        leading,
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            message,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white, fontSize: 13),
-          ),
-        ),
-        for (final action in actions) ...[const SizedBox(width: 6), action],
-        const SizedBox(width: 4),
-        MouseRegion(
+    content: LayoutBuilder(
+      builder: (context, constraints) {
+        final stackActions = actions.isNotEmpty && constraints.maxWidth < 420;
+        final closeButton = MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
             onTap: onClose,
@@ -727,8 +716,58 @@ SnackBar _buildMielDownloadSnackBar({
               child: Icon(Icons.close, size: 17, color: Colors.white70),
             ),
           ),
-        ),
-      ],
+        );
+
+        if (stackActions) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  leading,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      message,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  closeButton,
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 4,
+                children: actions,
+              ),
+            ],
+          );
+        }
+
+        return Row(
+          children: [
+            leading,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+              ),
+            ),
+            for (final action in actions) ...[const SizedBox(width: 6), action],
+            const SizedBox(width: 4),
+            closeButton,
+          ],
+        );
+      },
     ),
   );
 }
@@ -1007,10 +1046,10 @@ Future<void> triggerMielFileDownload(
     fileName: fallbackFileName,
     url: url,
   );
-  final hasExistingCopy =
-      existingLocalPath != null &&
-      existingLocalPath.isNotEmpty &&
-      File(existingLocalPath).existsSync();
+  final hasExistingCopy = await downloadService.doesDownloadedFileExist(
+    existingLocalPath,
+  );
+  if (!context.mounted) return;
 
   final shouldPromptOpen =
       downloadService.supportsSystemFileOpen &&
@@ -1031,7 +1070,7 @@ Future<void> triggerMielFileDownload(
   }
 
   // Si eligió "Abrir" y ya existe una copia local en disco, abrirla directo sin red.
-  if (openDirectly && hasExistingCopy) {
+  if (openDirectly && hasExistingCopy && existingLocalPath != null) {
     final opened = await downloadService.openDownloadedFile(
       existingLocalPath,
       mimeType: isPdf ? 'application/pdf' : null,
@@ -1146,6 +1185,14 @@ Future<void> triggerMielFileDownload(
     }
 
     if (messenger != null) {
+      final savedInPublicDownloads =
+          result.filePath.startsWith('content://') ||
+          result.filePath.contains('/Download/LibreMIeL') ||
+          result.filePath.contains('/Downloads/LibreMIeL') ||
+          result.filePath.contains(r'\Downloads\LibreMIeL');
+      final savedLabel = savedInPublicDownloads
+          ? 'Guardado en Descargas/LibreMIeL: ${result.fileName}'
+          : 'Guardado: ${result.fileName}';
       final doneCtrl = messenger.showSnackBar(
         _buildMielDownloadSnackBar(
           leading: const Icon(
@@ -1153,13 +1200,24 @@ Future<void> triggerMielFileDownload(
             size: 19,
             color: Color(0xFF4DB6AC),
           ),
-          message: 'Guardado: ${result.fileName}',
+          message: savedLabel,
+          duration: const Duration(seconds: 6),
           onClose: messenger.clearSnackBars,
           actions: [
             TextButton(
-              onPressed: () {
+              onPressed: () async {
                 messenger.clearSnackBars();
-                downloadService.openDownloadedFile(result.filePath);
+                final opened = await downloadService.openDownloadedFile(
+                  result.filePath,
+                  mimeType: isPdf ? 'application/pdf' : null,
+                );
+                if (!opened && context.mounted) {
+                  showMielStatusToast(
+                    context,
+                    message: 'No se encontró una aplicación del sistema para abrir este archivo.',
+                    isError: true,
+                  );
+                }
               },
               style: TextButton.styleFrom(
                 foregroundColor: const Color(0xFF4DB6AC),
@@ -1176,9 +1234,18 @@ Future<void> triggerMielFileDownload(
               ),
             ),
             TextButton(
-              onPressed: () {
+              onPressed: () async {
                 messenger.clearSnackBars();
-                downloadService.openContainingFolder(result.filePath);
+                final opened = await downloadService.openContainingFolder(
+                  result.filePath,
+                );
+                if (!opened && context.mounted) {
+                  showMielStatusToast(
+                    context,
+                    message: 'No se encontró una aplicación para abrir la carpeta de descargas.',
+                    isError: true,
+                  );
+                }
               },
               style: TextButton.styleFrom(
                 foregroundColor: Colors.white70,
@@ -1191,7 +1258,7 @@ Future<void> triggerMielFileDownload(
           ],
         ),
       );
-      Timer(const Duration(seconds: 4), () {
+      Timer(const Duration(seconds: 6), () {
         try {
           doneCtrl.close();
         } catch (_) {}
