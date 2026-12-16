@@ -5,20 +5,17 @@ import 'text_normalizer.dart';
 
 /// Parser puro del modal `GET /principal/cursoDetalles/id/{idComision}`.
 /// Extrae metadatos oficiales del curso y la lista de docentes asignados (`Tutor/a`) con fotos de perfil.
-CourseDetails parseCursoDetallesHtml(String rawHtml, String idComision) {
+CourseDetails parseCursoDetallesHtml(
+  String rawHtml,
+  String idComision, {
+  String baseUrl = kMielBaseUrl,
+}) {
   final doc = html_parser.parse(rawHtml);
   final teachers = <CourseTeacher>[];
   final seen = <String>{};
 
   void addTeacher(String rawName, String role, {String avatarUrl = ''}) {
-    var cleanedAvatar = avatarUrl.trim();
-    if (cleanedAvatar.isNotEmpty && !cleanedAvatar.startsWith('http')) {
-      if (cleanedAvatar.startsWith('/')) {
-        cleanedAvatar = 'https://miel.unlam.edu.ar$cleanedAvatar';
-      } else {
-        cleanedAvatar = 'https://miel.unlam.edu.ar/$cleanedAvatar';
-      }
-    }
+    final cleanedAvatar = resolveMielUrl(avatarUrl, baseUrl: baseUrl);
 
     final cleaned = cleanWhitespace(rawName)
         .replaceAll(

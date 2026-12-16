@@ -1025,3 +1025,66 @@ class SyncRunSummary {
   final List<String> warnings;
   final MielServerStatus? networkErrorStatus;
 }
+
+/// Período académico archivado en `https://mielhistorico.unlam.edu.ar/` (Fase 13).
+class MielHistoricalTerm {
+  const MielHistoricalTerm({
+    required this.termId,
+    required this.label,
+    required this.groupTitle,
+    required this.baseUrl,
+    this.shortLabel = '',
+    this.year,
+    this.isIngreso = false,
+  });
+
+  /// Identificador de sub-path (ej. `'1C2026'`, `'2C2025'`, `'INGRESO2025'`).
+  final String termId;
+
+  /// Etiqueta descriptiva completa (ej. `'1C 2026 — Primer cuatrimestre'`).
+  final String label;
+
+  /// Etiqueta breve para badges y selectores (ej. `'1C 2026'`, `'Ingreso 2025'`).
+  final String shortLabel;
+
+  /// Encabezado de agrupación (ej. `'Cursos regulares 2026'`, `'Cursos de Ingreso anteriores'`).
+  final String groupTitle;
+
+  /// URL base del período sin barra final (ej. `'https://mielhistorico.unlam.edu.ar/1C2026'`).
+  final String baseUrl;
+
+  /// Año detectado del período (ej. `2026`), si corresponde.
+  final int? year;
+
+  /// Indica si corresponde a un Curso de Ingreso (`INGRESO2026`, etc.).
+  final bool isIngreso;
+
+  String get displayShortLabel => shortLabel.isNotEmpty ? shortLabel : termId;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is MielHistoricalTerm &&
+        other.termId == termId &&
+        other.label == label &&
+        other.shortLabel == shortLabel &&
+        other.groupTitle == groupTitle &&
+        other.baseUrl == baseUrl &&
+        other.year == year &&
+        other.isIngreso == isIngreso;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    termId,
+    label,
+    shortLabel,
+    groupTitle,
+    baseUrl,
+    year,
+    isIngreso,
+  );
+
+  @override
+  String toString() => 'MielHistoricalTerm($termId, $label)';
+}

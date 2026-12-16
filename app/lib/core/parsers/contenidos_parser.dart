@@ -6,8 +6,16 @@ import 'text_normalizer.dart';
 
 /// Parser puro de `GET /contenido/archivos/comision/{idComision}` que devuelve la
 /// lista plana de elementos para `SyncEngine` y snapshots.
-List<ContentItem> parseContenidosHtml(String rawHtml, String idComision) {
-  return parseContenidosPageHtml(rawHtml, idComision).allItems;
+List<ContentItem> parseContenidosHtml(
+  String rawHtml,
+  String idComision, {
+  String baseUrl = kMielBaseUrl,
+}) {
+  return parseContenidosPageHtml(
+    rawHtml,
+    idComision,
+    baseUrl: baseUrl,
+  ).allItems;
 }
 
 /// Parser puro estructurado de `GET /contenido/archivos/comision/{idComision}`
@@ -18,7 +26,11 @@ List<ContentItem> parseContenidosHtml(String rawHtml, String idComision) {
 /// - Tablas directas fuera de acordeones con múltiples pares alternados `<thead>` + `<tbody>`
 /// - Descripciones ocultas (`i.verDescripcion` + `div.w3-hide`)
 /// - Enlaces externos (`btnMarcarDescargado`), videos y archivos alojados en MIeL.
-ContentPageData parseContenidosPageHtml(String rawHtml, String idComision) {
+ContentPageData parseContenidosPageHtml(
+  String rawHtml,
+  String idComision, {
+  String baseUrl = kMielBaseUrl,
+}) {
   final doc = html_parser.parse(rawHtml);
   final sections = <ContentSection>[];
   final allItems = <ContentItem>[];
@@ -61,6 +73,7 @@ ContentPageData parseContenidosPageHtml(String rawHtml, String idComision) {
             defaultModuleName: folderTitle,
             allItems: allItems,
             seenIds: seenIds,
+            baseUrl: baseUrl,
           ),
         );
       }
@@ -74,6 +87,7 @@ ContentPageData parseContenidosPageHtml(String rawHtml, String idComision) {
         items: directItems,
         allItems: allItems,
         seenIds: seenIds,
+        baseUrl: baseUrl,
       );
       if (directItems.isNotEmpty) {
         submodules.add(
@@ -119,6 +133,7 @@ ContentPageData parseContenidosPageHtml(String rawHtml, String idComision) {
         defaultModuleName: 'Contenidos del curso',
         allItems: allItems,
         seenIds: seenIds,
+        baseUrl: baseUrl,
       ),
     );
   }
@@ -146,6 +161,7 @@ ContentPageData parseContenidosPageHtml(String rawHtml, String idComision) {
       items: fallbackItems,
       allItems: allItems,
       seenIds: seenIds,
+      baseUrl: baseUrl,
     );
     if (fallbackItems.isNotEmpty) {
       sections.add(
@@ -173,6 +189,7 @@ List<ContentSubmodule> _extractSubmodulesFromTable(
   required String defaultModuleName,
   required List<ContentItem> allItems,
   required Set<String> seenIds,
+  required String baseUrl,
 }) {
   final submodules = <ContentSubmodule>[];
   var currentSubTitle = '';
@@ -221,6 +238,7 @@ List<ContentSubmodule> _extractSubmodulesFromTable(
           items: subItems,
           allItems: allItems,
           seenIds: seenIds,
+          baseUrl: baseUrl,
         );
         if (subItems.isNotEmpty) {
           submodules.add(
@@ -243,6 +261,7 @@ List<ContentSubmodule> _extractSubmodulesFromTable(
       items: subItems,
       allItems: allItems,
       seenIds: seenIds,
+      baseUrl: baseUrl,
     );
     if (subItems.isNotEmpty) {
       submodules.add(
@@ -262,6 +281,7 @@ void _extractRowsFromContainer(
   required List<ContentItem> items,
   required List<ContentItem> allItems,
   required Set<String> seenIds,
+  required String baseUrl,
 }) {
   if (container == null) return;
 
@@ -358,8 +378,8 @@ void _extractRowsFromContainer(
 
     final dataLink = downloadLink.attributes['data-link']?.trim() ?? '';
     final resolvedUrl = dataLink.isNotEmpty
-        ? resolveMielUrl(dataLink)
-        : resolveMielUrl(rawHref);
+        ? resolveMielUrl(dataLink, baseUrl: baseUrl)
+        : resolveMielUrl(rawHref, baseUrl: baseUrl);
 
     final item = ContentItem(
       idElemento: idElemento,

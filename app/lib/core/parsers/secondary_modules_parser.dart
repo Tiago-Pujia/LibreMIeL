@@ -4,7 +4,12 @@ import '../models/miel_models.dart';
 import 'text_normalizer.dart';
 
 /// Parser puro de `GET /encuesta/encuestas/comision/{idComision}`.
-List<SurveyItem> parseEncuestasHtml(String rawHtml, String idComision) {
+List<SurveyItem> parseEncuestasHtml(
+  String rawHtml,
+  String idComision, {
+  String baseUrl = kMielBaseUrl,
+}) {
+  final normalizedBase = normalizeMielBaseUrl(baseUrl);
   final doc = html_parser.parse(rawHtml);
   final items = <SurveyItem>[];
   final seenIds = <String>{};
@@ -30,8 +35,8 @@ List<SurveyItem> parseEncuestasHtml(String rawHtml, String idComision) {
         title: title,
         status: status,
         url: href.isNotEmpty
-            ? resolveMielUrl(href)
-            : '$kMielBaseUrl/encuesta/encuestas/comision/$idComision',
+            ? resolveMielUrl(href, baseUrl: normalizedBase)
+            : '$normalizedBase/encuesta/encuestas/comision/$idComision',
         isAvailable:
             link != null || !normalizeText(status).contains('finalizad'),
       ),
@@ -42,7 +47,12 @@ List<SurveyItem> parseEncuestasHtml(String rawHtml, String idComision) {
 }
 
 /// Parser puro de `GET /autoguia/modulos/comision/{idComision}` (o `/autoguia/index/...`).
-List<AutoguiaModule> parseAutoguiaHtml(String rawHtml, String idComision) {
+List<AutoguiaModule> parseAutoguiaHtml(
+  String rawHtml,
+  String idComision, {
+  String baseUrl = kMielBaseUrl,
+}) {
+  final normalizedBase = normalizeMielBaseUrl(baseUrl);
   final doc = html_parser.parse(rawHtml);
   final modules = <AutoguiaModule>[];
   final seenIds = <String>{};
@@ -74,8 +84,8 @@ List<AutoguiaModule> parseAutoguiaHtml(String rawHtml, String idComision) {
         description: description,
         progressPercent: progress.clamp(0, 100),
         url: href.isNotEmpty
-            ? resolveMielUrl(href)
-            : '$kMielBaseUrl/autoguia/modulos/comision/$idComision',
+            ? resolveMielUrl(href, baseUrl: normalizedBase)
+            : '$normalizedBase/autoguia/modulos/comision/$idComision',
       ),
     );
   }

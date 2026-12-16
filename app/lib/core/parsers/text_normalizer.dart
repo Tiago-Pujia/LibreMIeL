@@ -2,6 +2,51 @@
 library;
 
 const String kMielBaseUrl = 'https://miel.unlam.edu.ar';
+const String kMielHistoricoBaseUrl = 'https://mielhistorico.unlam.edu.ar';
+
+/// Normaliza una URL base de MIeL removiendo barras finales redundantes.
+String normalizeMielBaseUrl(String baseUrl) {
+  final trimmed = baseUrl.trim();
+  if (trimmed.isEmpty) return kMielBaseUrl;
+  return trimmed.replaceFirst(RegExp(r'/+$'), '');
+}
+
+const Set<String> _nonTermHistoricoSegments = {
+  'imagenes',
+  'vista',
+  'data',
+  'data2',
+  'static',
+  'assets',
+  'css',
+  'js',
+  'principal',
+  'contenido',
+  'portafolio',
+  'mensajeria',
+  'forov2',
+  'foro',
+  'evaluacion',
+};
+
+/// Extrae el identificador de período histórico (`1C2026`, `INGRESO2025`, etc.)
+/// si [url] pertenece a `https://mielhistorico.unlam.edu.ar/{TERM}/...`.
+String? extractHistoricoTermIdFromUrl(String? url) {
+  if (url == null) return null;
+  final trimmed = url.trim();
+  if (trimmed.isEmpty) return null;
+  final uri = Uri.tryParse(trimmed);
+  if (uri == null || uri.host.toLowerCase() != 'mielhistorico.unlam.edu.ar') {
+    return null;
+  }
+  final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  if (segments.isEmpty) return null;
+  final first = segments.first;
+  if (_nonTermHistoricoSegments.contains(first.toLowerCase())) {
+    return null;
+  }
+  return first;
+}
 
 const Map<String, String> _diacriticMap = {
   'á': 'a',
@@ -185,18 +230,26 @@ String _formatTitleToken(String token, {required bool forceCapitalize}) {
   return '$prefix$capitalized$suffix';
 }
 
-/// Resuelve una URL relativa de MIeL a URL absoluta.
-String resolveMielUrl(String? rawHref) {
+/// Resuelve una URL relativa de MIeL a URL absoluta usando [baseUrl].
+String resolveMielUrl(String? rawHref, {String baseUrl = kMielBaseUrl}) {
   if (rawHref == null) return '';
   final trimmed = rawHref.trim();
   if (trimmed.isEmpty || trimmed.startsWith('javascript:')) return '';
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
     return trimmed;
   }
+  final normalizedBase = normalizeMielBaseUrl(baseUrl);
+  final baseUri = Uri.tryParse(normalizedBase);
+  final basePath = (baseUri?.path ?? '').replaceFirst(RegExp(r'/+$'), '');
   if (trimmed.startsWith('/')) {
-    return '$kMielBaseUrl$trimmed';
+    if (baseUri != null &&
+        basePath.isNotEmpty &&
+        (trimmed == basePath || trimmed.startsWith('$basePath/'))) {
+      return '${baseUri.origin}$trimmed';
+    }
+    return '$normalizedBase$trimmed';
   }
-  return '$kMielBaseUrl/$trimmed';
+  return '$normalizedBase/$trimmed';
 }
 
 /// Parsea un entero positivo de un texto de badge (retorna 0 si no es numérico).
@@ -207,7 +260,10 @@ int parseBadgeCount(String? raw) {
 }
 
 /// Extrae y resuelve la URL dentro de un atributo `style="background-image: url('...')"` de MIeL.
-String extractBackgroundImageUrl(String? styleAttr) {
+String extractBackgroundImageUrl(
+  String? styleAttr, {
+  String baseUrl = kMielBaseUrl,
+}) {
   if (styleAttr == null || styleAttr.isEmpty) return '';
   final match = RegExp(
     r"""url\(\s*['"]?([^'")\s]+)['"]?\s*\)""",
@@ -216,5 +272,5 @@ String extractBackgroundImageUrl(String? styleAttr) {
   if (match == null) return '';
   final raw = match.group(1)?.trim() ?? '';
   if (raw.isEmpty || raw.toLowerCase() == 'none') return '';
-  return resolveMielUrl(raw);
+  return resolveMielUrl(raw, baseUrl: baseUrl);
 }

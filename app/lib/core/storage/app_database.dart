@@ -155,6 +155,9 @@ class SettingKeys {
   static const String mielOutageDetectedAt = 'miel_outage_detected_at';
   static const String uiZoomScale = 'ui_zoom_scale';
   static const String showBrowserNavControls = 'show_browser_nav_controls';
+  static const String historicoIndexHtml = 'historico_index_html';
+  static const String historicoIndexFetchedAt = 'historico_index_fetched_at';
+  static const String historicoDiscoveryJson = 'historico_discovery_json';
 }
 
 /// Configura SQLite en modo WAL y con `busy_timeout` para permitir acceso
@@ -747,6 +750,7 @@ class AppDatabase extends _$AppDatabase {
               SettingKeys.lastCycle1At,
               SettingKeys.lastCycle2At,
               SettingKeys.accountPausedReason,
+              SettingKeys.historicoDiscoveryJson,
             ]),
           ))
           .go();

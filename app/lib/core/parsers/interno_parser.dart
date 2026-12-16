@@ -4,7 +4,10 @@ import '../models/miel_models.dart';
 import 'text_normalizer.dart';
 
 /// Parser puro del panel principal `GET /principal/interno/`.
-InternoOverview parseInternoHtml(String rawHtml) {
+InternoOverview parseInternoHtml(
+  String rawHtml, {
+  String baseUrl = kMielBaseUrl,
+}) {
   final doc = html_parser.parse(rawHtml);
 
   // Nombre del usuario desde .nombreUsuario (toma la primera línea antes de <br>)
@@ -127,7 +130,7 @@ InternoOverview parseInternoHtml(String rawHtml) {
       } else if (href.contains('/mensajeria/')) {
         hasMensajeria = true;
         if (badge > mensajesBadge) mensajesBadge = badge;
-      } else if (href.contains('/forov2/')) {
+      } else if (href.contains('/forov2/') || href.contains('/foro/')) {
         hasForo = true;
         if (badge > foroBadge) foroBadge = badge;
       } else if (href.contains('/evaluacion/')) {
@@ -168,6 +171,7 @@ InternoOverview parseInternoHtml(String rawHtml) {
   final avatarEl = doc.querySelector('#encabezado .fotoPerfil, .fotoPerfil');
   final studentAvatarUrl = extractBackgroundImageUrl(
     avatarEl?.attributes['style'],
+    baseUrl: baseUrl,
   );
 
   return InternoOverview(

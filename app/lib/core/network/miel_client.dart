@@ -17,7 +17,12 @@ import '../parsers/text_normalizer.dart';
 import 'miel_server_status_classifier.dart';
 import 'miel_upload_helpers.dart';
 
-export '../parsers/text_normalizer.dart' show kMielBaseUrl;
+export '../parsers/text_normalizer.dart'
+    show
+        kMielBaseUrl,
+        kMielHistoricoBaseUrl,
+        normalizeMielBaseUrl,
+        extractHistoricoTermIdFromUrl;
 export 'miel_upload_helpers.dart';
 
 /// Prioridad en la cola secuencial de peticiones hacia MIeL.
@@ -306,13 +311,20 @@ class DioMielClient implements MielInteractiveReader, MielWriter {
   DioMielClient({
     required this._cookieJar,
     Dio? dio,
+    String? baseUrl,
     this.maxRetries = 3,
     this.initialBackoff = const Duration(milliseconds: 200),
-  }) : _dio =
+  }) : baseUrl = normalizeMielBaseUrl(
+         baseUrl ??
+             (dio != null && dio.options.baseUrl.trim().isNotEmpty
+                 ? dio.options.baseUrl
+                 : kMielBaseUrl),
+       ),
+       _dio =
            dio ??
            Dio(
              BaseOptions(
-               baseUrl: kMielBaseUrl,
+               baseUrl: normalizeMielBaseUrl(baseUrl ?? kMielBaseUrl),
                connectTimeout: const Duration(seconds: 4),
                receiveTimeout: const Duration(seconds: 15),
                followRedirects: true,
@@ -326,6 +338,9 @@ class DioMielClient implements MielInteractiveReader, MielWriter {
                validateStatus: (status) => status != null && status < 500,
              ),
            ) {
+    if (dio != null && baseUrl != null) {
+      _dio.options.baseUrl = this.baseUrl;
+    }
     if (dio == null) {
       _dio.httpClientAdapter = IOHttpClientAdapter(
         createHttpClient: () {
@@ -375,6 +390,14 @@ class DioMielClient implements MielInteractiveReader, MielWriter {
     return DioMielClient(cookieJar: jar);
   }
 
+  /// Crea una instancia completamente aislada (en memoria, con `CookieJar` propio)
+  /// para navegar un período de MIeL Histórico (`https://mielhistorico.unlam.edu.ar/{TERM}`).
+  static DioMielClient createForHistoricalTerm(MielHistoricalTerm term) {
+    return DioMielClient(cookieJar: CookieJar(), baseUrl: term.baseUrl);
+  }
+
+  /// URL base normalizada (sin barra final) contra la que opera este cliente.
+  final String baseUrl;
   final CookieJar _cookieJar;
   final Dio _dio;
   final int maxRetries;
@@ -513,9 +536,25 @@ class DioMielClient implements MielInteractiveReader, MielWriter {
     }
   }
 
+  String get _basePathPrefix {
+    final uri = Uri.tryParse(baseUrl);
+    return (uri?.path ?? '').replaceFirst(RegExp(r'/+$'), '');
+  }
+
   String _normalizeMielPath(String urlOrPath) {
     final trimmed = urlOrPath.trim();
-    if (trimmed.startsWith(kMielBaseUrl)) {
+    if (trimmed.isEmpty) return '/';
+    if (trimmed.startsWith(baseUrl)) {
+      final rel = trimmed.substring(baseUrl.length);
+      return rel.isEmpty ? '/' : (rel.startsWith('/') ? rel : '/$rel');
+    }
+    final prefix = _basePathPrefix;
+    if (prefix.isNotEmpty &&
+        (trimmed == prefix || trimmed.startsWith('$prefix/'))) {
+      final rel = trimmed.substring(prefix.length);
+      return rel.isEmpty ? '/' : rel;
+    }
+    if (baseUrl == kMielBaseUrl && trimmed.startsWith(kMielBaseUrl)) {
       final rel = trimmed.substring(kMielBaseUrl.length);
       return rel.isEmpty ? '/' : rel;
     }
@@ -558,9 +597,9 @@ class DioMielClient implements MielInteractiveReader, MielWriter {
             data: payload,
             options: Options(
               contentType: Headers.formUrlEncodedContentType,
-              headers: const {
+              headers: {
                 'X-Requested-With': 'XMLHttpRequest',
-                'Referer': '$kMielBaseUrl/principal/home/',
+                'Referer': '$baseUrl/principal/home/',
               },
             ),
           ),
@@ -731,12 +770,30 @@ class DioMielClient implements MielInteractiveReader, MielWriter {
       _getHtml('/mensajeria/entrada/comision/$idComision');
 
   @override
-  Future<String> fetchForoTemasHtml(String idComision) =>
-      _getHtml('/forov2/temas/comision/$idComision');
+  Future<String> fetchForoTemasHtml(String idComision) async {
+    try {
+      return await _getHtml('/forov2/temas/comision/$idComision');
+    } on HttpException catch (e) {
+      if (baseUrl != kMielBaseUrl && e.message.contains('HTTP 404')) {
+        return _getHtml('/foro/temas/comision/$idComision');
+      }
+      rethrow;
+    }
+  }
 
   @override
-  Future<String> fetchForoMensajesHtml(String idComision, String idTema) =>
-      _getHtml('/forov2/mensajes/comision/$idComision/tema/$idTema');
+  Future<String> fetchForoMensajesHtml(String idComision, String idTema) async {
+    try {
+      return await _getHtml(
+        '/forov2/mensajes/comision/$idComision/tema/$idTema',
+      );
+    } on HttpException catch (e) {
+      if (baseUrl != kMielBaseUrl && e.message.contains('HTTP 404')) {
+        return _getHtml('/foro/mensajes/comision/$idComision/tema/$idTema');
+      }
+      rethrow;
+    }
+  }
 
   @override
   Future<String> fetchEvaluacionesHtml(String idComision) =>
@@ -1642,4 +1699,90 @@ String allocateUniqueFilePath(String dirPath, String fileName) {
     dirPath,
     '${base}_${DateTime.now().millisecondsSinceEpoch}$ext',
   );
+}
+
+/// Retorna la URL base configurada en [client] (o [kMielBaseUrl] por defecto).
+String mielClientBaseUrl(MielApiClient client) {
+  if (client is DioMielClient) return client.baseUrl;
+  return kMielBaseUrl;
+}
+
+/// Descarga el índice público de períodos de `https://mielhistorico.unlam.edu.ar/`
+/// usando un cliente HTTP aislado (sin cookies ni sesión de MIeL actual).
+Future<String> fetchMielHistoricoIndexHtml({
+  Dio? dio,
+  int maxRetries = 3,
+  Duration initialBackoff = const Duration(milliseconds: 200),
+}) async {
+  final ownDio = dio == null;
+  final client =
+      dio ??
+      Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 15),
+          followRedirects: true,
+          maxRedirects: 5,
+          responseType: ResponseType.plain,
+          headers: const {
+            'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 LibreMIeL/0.3',
+            'Accept-Language': 'es-AR,es;q=0.9',
+          },
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+
+  if (ownDio) {
+    client.httpClientAdapter = IOHttpClientAdapter(
+      createHttpClient: () {
+        final httpClient = HttpClient();
+        httpClient.connectionTimeout = const Duration(seconds: 5);
+        return httpClient;
+      },
+    );
+  }
+
+  try {
+    var delay = initialBackoff;
+    for (var attempt = 0; ; attempt++) {
+      try {
+        final response = await client.get<String>('$kMielHistoricoBaseUrl/');
+        final status = response.statusCode ?? 0;
+        if (status >= 200 && status < 400) {
+          return response.data ?? '';
+        }
+        if (status >= 500 && attempt < maxRetries) {
+          await Future<void>.delayed(delay);
+          delay *= 2;
+          continue;
+        }
+        throw HttpException(
+          'MIeL Histórico respondió HTTP $status al consultar el índice público.',
+        );
+      } on DioException catch (e) {
+        final isStaleSocket =
+            e.type == DioExceptionType.unknown &&
+            (e.error is SocketException ||
+                e.error is HttpException ||
+                e.error is HandshakeException);
+        final isTransient =
+            isStaleSocket ||
+            e.type == DioExceptionType.connectionTimeout ||
+            e.type == DioExceptionType.receiveTimeout ||
+            e.type == DioExceptionType.sendTimeout ||
+            e.type == DioExceptionType.connectionError ||
+            (e.response?.statusCode ?? 0) >= 500;
+        if (isTransient && attempt < maxRetries) {
+          await Future<void>.delayed(delay);
+          delay *= 2;
+          continue;
+        }
+        rethrow;
+      }
+    }
+  } finally {
+    if (ownDio) {
+      client.close();
+    }
+  }
 }

@@ -5,13 +5,19 @@ import 'text_normalizer.dart';
 
 /// Parser puro del listado de temas `GET /forov2/temas/comision/{idComision}`.
 /// Este endpoint es de solo lectura y no altera los badges de no leídos en MIeL.
-List<ForumTopicSummary> parseForoTemasHtml(String rawHtml, String idComision) {
+List<ForumTopicSummary> parseForoTemasHtml(
+  String rawHtml,
+  String idComision, {
+  String baseUrl = kMielBaseUrl,
+}) {
   final doc = html_parser.parse(rawHtml);
   final topics = <ForumTopicSummary>[];
   final seenIds = <String>{};
 
   for (final block in doc.querySelectorAll('.foro-tema')) {
-    final link = block.querySelector('a[href*="/forov2/mensajes/comision/"]');
+    final link =
+        block.querySelector('a[href*="/forov2/mensajes/comision/"]') ??
+        block.querySelector('a[href*="/foro/mensajes/comision/"]');
     if (link == null) continue;
 
     final href = link.attributes['href'] ?? '';
@@ -84,7 +90,7 @@ List<ForumTopicSummary> parseForoTemasHtml(String rawHtml, String idComision) {
         unreadBadge: unreadBadge,
         isClosed: isClosed,
         isPublic: isPublic,
-        url: resolveMielUrl(href),
+        url: resolveMielUrl(href, baseUrl: baseUrl),
       ),
     );
   }
@@ -96,8 +102,9 @@ List<ForumTopicSummary> parseForoTemasHtml(String rawHtml, String idComision) {
 ForumThreadData parseForoMensajesHtml(
   String rawHtml,
   String idComision,
-  String idTema,
-) {
+  String idTema, {
+  String baseUrl = kMielBaseUrl,
+}) {
   final doc = html_parser.parse(rawHtml);
 
   // Extraer var usuarioId = '123456'; del JS inline
@@ -145,7 +152,7 @@ ForumThreadData parseForoMensajesHtml(
   final sidebarTopics = <ForumSidebarTopic>[];
   final seenSidebarIds = <String>{};
   for (final a in doc.querySelectorAll(
-    'a[href*="/forov2/mensajes/comision/"]',
+    'a[href*="/forov2/mensajes/comision/"], a[href*="/foro/mensajes/comision/"]',
   )) {
     final href = a.attributes['href'] ?? '';
     final tid = RegExp(r'/tema/(\d+)').firstMatch(href)?.group(1) ?? '';
@@ -160,7 +167,7 @@ ForumThreadData parseForoMensajesHtml(
         ForumSidebarTopic(
           idTema: tid,
           title: tTitle,
-          url: resolveMielUrl(href),
+          url: resolveMielUrl(href, baseUrl: baseUrl),
         ),
       );
     }
@@ -252,7 +259,7 @@ ForumThreadData parseForoMensajesHtml(
       imageAttachments.add(
         MielAttachment(
           fileName: decodedName,
-          downloadUrl: resolveMielUrl(src),
+          downloadUrl: resolveMielUrl(src, baseUrl: baseUrl),
           fileType: 'image',
           isImage: true,
         ),
@@ -281,7 +288,7 @@ ForumThreadData parseForoMensajesHtml(
       fileAttachments.add(
         MielAttachment(
           fileName: fileName.isEmpty ? 'Archivo adjunto' : fileName,
-          downloadUrl: resolveMielUrl(href),
+          downloadUrl: resolveMielUrl(href, baseUrl: baseUrl),
           fileType: fileType,
         ),
       );
@@ -301,6 +308,7 @@ ForumThreadData parseForoMensajesHtml(
     final avatarEl = li.querySelector('.foro-fotoPerfil');
     final authorAvatarUrl = extractBackgroundImageUrl(
       avatarEl?.attributes['style'],
+      baseUrl: baseUrl,
     );
 
     final replyMentionName = cleanWhitespace(
