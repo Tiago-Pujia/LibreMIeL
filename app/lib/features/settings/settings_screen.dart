@@ -27,10 +27,13 @@ class SettingsScreen extends ConsumerStatefulWidget {
     super.key,
     this.initialTab = MielProfileTab.datosPersonales,
     this.onGoHome,
+    this.isMobileOverride,
   });
 
   final MielProfileTab initialTab;
   final VoidCallback? onGoHome;
+  @visibleForTesting
+  final bool? isMobileOverride;
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
@@ -587,7 +590,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Center(child: _buildAvatarBox(palette)),
+                      Center(
+                        child: SizedBox(
+                          width: 180,
+                          child: _buildAvatarBox(palette),
+                        ),
+                      ),
                       const SizedBox(height: 20),
                       _buildPersonalDataInputs(palette, session, isCompact),
                     ],
@@ -988,7 +996,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         const SizedBox(height: 20),
 
         // Botones de acción: Guardar cambios y Volver
-        Row(
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
           children: [
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -1018,7 +1028,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
             ),
-            const SizedBox(width: 10),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: palette.buttonSecondaryBackground,
@@ -1382,6 +1391,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final controller = ref.read(appSessionProvider.notifier);
     final updater = ref.watch(updaterProvider);
     final updaterNotifier = ref.read(updaterProvider.notifier);
+    final isMobilePlatform =
+        widget.isMobileOverride ??
+        (!kIsWeb && (Platform.isAndroid || Platform.isIOS));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1429,80 +1441,115 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onChanged: controller.updateShowBrowserNavControls,
               ),
               Divider(height: 1, color: palette.divider),
-              ListTile(
-                leading: Icon(
-                  Icons.zoom_in_outlined,
-                  color: palette.linkAccent,
-                ),
+              _ResponsiveSettingTile(
+                icon: Icons.zoom_in_outlined,
+                iconColor: palette.linkAccent,
+                palette: palette,
                 title: const Text('Zoom de lectura e interfaz'),
                 subtitle: Text(
-                  'Ajusta la escala entre 80% y 150% (Ctrl + Rueda o Ctrl + +/-/0).',
-                  style: TextStyle(color: palette.textMuted),
+                  isMobilePlatform
+                      ? 'Ajusta la escala de lectura e interfaz entre 80% y 150%.'
+                      : 'Ajusta la escala entre 80% y 150% (Ctrl + Rueda o Ctrl + +/-/0).',
                 ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
+                control: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    IconButton(
-                      icon: const Icon(Icons.remove, size: 18),
-                      splashRadius: 18,
-                      tooltip: 'Reducir zoom',
-                      onPressed: session.uiZoomScale > 0.81
-                          ? () => controller.stepUiZoomScale(-0.1)
-                          : null,
-                    ),
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
                       decoration: BoxDecoration(
-                        color: palette.buttonSecondaryBackground,
-                        borderRadius: BorderRadius.circular(3),
+                        color: palette.inputBackground,
+                        borderRadius: BorderRadius.circular(6),
                         border: Border.all(color: palette.cardBorder),
                       ),
-                      child: Text(
-                        '${(session.uiZoomScale * 100).round()}%',
-                        style: TextStyle(
-                          color: palette.textPrimary,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12.5,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.remove, size: 18),
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints(
+                              minWidth: 36,
+                              minHeight: 36,
+                            ),
+                            padding: EdgeInsets.zero,
+                            tooltip: 'Reducir zoom',
+                            onPressed: session.uiZoomScale > 0.81
+                                ? () => controller.stepUiZoomScale(-0.1)
+                                : null,
+                          ),
+                          Container(
+                            constraints: const BoxConstraints(minWidth: 52),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: palette.buttonSecondaryBackground,
+                              border: Border.symmetric(
+                                vertical: BorderSide(color: palette.cardBorder),
+                              ),
+                            ),
+                            child: Text(
+                              '${(session.uiZoomScale * 100).round()}%',
+                              style: TextStyle(
+                                color: palette.textPrimary,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.add, size: 18),
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints(
+                              minWidth: 36,
+                              minHeight: 36,
+                            ),
+                            padding: EdgeInsets.zero,
+                            tooltip: 'Aumentar zoom',
+                            onPressed: session.uiZoomScale < 1.49
+                                ? () => controller.stepUiZoomScale(0.1)
+                                : null,
+                          ),
+                        ],
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.add, size: 18),
-                      splashRadius: 18,
-                      tooltip: 'Aumentar zoom',
-                      onPressed: session.uiZoomScale < 1.49
-                          ? () => controller.stepUiZoomScale(0.1)
-                          : null,
-                    ),
                     if ((session.uiZoomScale - 1.0).abs() > 0.01)
-                      TextButton(
+                      OutlinedButton(
                         onPressed: () => controller.resetUiZoomScale(),
-                        child: Text(
-                          'Restablecer',
-                          style: TextStyle(
-                            color: palette.linkAccent,
-                            fontSize: 12,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: palette.linkAccent,
+                          side: BorderSide(color: palette.cardBorder),
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
                           ),
+                        ),
+                        child: const Text(
+                          'Restablecer',
+                          style: TextStyle(fontSize: 12.5),
                         ),
                       ),
                   ],
                 ),
               ),
-              Divider(height: 1, color: palette.divider),
-              ListTile(
-                leading: Icon(
-                  Icons.keyboard_outlined,
-                  color: palette.linkAccent,
+              if (!isMobilePlatform) ...[
+                Divider(height: 1, color: palette.divider),
+                ListTile(
+                  leading: Icon(
+                    Icons.keyboard_outlined,
+                    color: palette.linkAccent,
+                  ),
+                  title: const Text('Atajos de teclado y ratón'),
+                  subtitle: Text(
+                    'Mouse 4/5 (Atrás/Adelante) • F5 / Ctrl+R (Recargar) • Ctrl+Shift+R (Forzar red) • Ctrl+F (Buscar) • Ctrl+Rueda (Zoom)',
+                    style: TextStyle(color: palette.textMuted, fontSize: 12),
+                  ),
                 ),
-                title: const Text('Atajos de teclado y ratón'),
-                subtitle: Text(
-                  'Mouse 4/5 (Atrás/Adelante) • F5 / Ctrl+R (Recargar) • Ctrl+Shift+R (Forzar red) • Ctrl+F (Buscar) • Ctrl+Rueda (Zoom)',
-                  style: TextStyle(color: palette.textMuted, fontSize: 12),
-                ),
-              ),
+              ],
             ],
           ),
         ),
@@ -1617,36 +1664,45 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   onChanged: controller.updateOfflinePrefetchSafeModules,
                 ),
                 Divider(height: 1, color: palette.divider),
-                ListTile(
-                  leading: Icon(
-                    Icons.storage_outlined,
-                    color: palette.linkAccent,
-                  ),
+                _ResponsiveSettingTile(
+                  icon: Icons.storage_outlined,
+                  iconColor: palette.linkAccent,
+                  palette: palette,
                   title: const Text('Límite de almacenamiento del caché'),
-                  subtitle: Text(
+                  subtitle: const Text(
                     'Purga automáticamente las páginas e imágenes menos consultadas al superar la cuota.',
-                    style: TextStyle(color: palette.textMuted),
                   ),
-                  trailing: DropdownButton<int>(
-                    value:
-                        const [
-                          50,
-                          100,
-                          250,
-                          500,
-                        ].contains(session.offlineCacheMaxMb)
-                        ? session.offlineCacheMaxMb
-                        : 100,
-                    dropdownColor: palette.dropdownBackground,
-                    items: const [
-                      DropdownMenuItem(value: 50, child: Text('50 MB')),
-                      DropdownMenuItem(value: 100, child: Text('100 MB')),
-                      DropdownMenuItem(value: 250, child: Text('250 MB')),
-                      DropdownMenuItem(value: 500, child: Text('500 MB')),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) controller.updateOfflineCacheMaxMb(v);
-                    },
+                  control: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: palette.inputBackground,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: palette.cardBorder),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<int>(
+                        value:
+                            const [
+                              50,
+                              100,
+                              250,
+                              500,
+                            ].contains(session.offlineCacheMaxMb)
+                            ? session.offlineCacheMaxMb
+                            : 100,
+                        isDense: true,
+                        dropdownColor: palette.dropdownBackground,
+                        items: const [
+                          DropdownMenuItem(value: 50, child: Text('50 MB')),
+                          DropdownMenuItem(value: 100, child: Text('100 MB')),
+                          DropdownMenuItem(value: 250, child: Text('250 MB')),
+                          DropdownMenuItem(value: 500, child: Text('500 MB')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) controller.updateOfflineCacheMaxMb(v);
+                        },
+                      ),
+                    ),
                   ),
                 ),
                 Divider(height: 1, color: palette.divider),
@@ -1700,11 +1756,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
               Divider(height: 1, color: palette.divider),
-              ListTile(
-                leading: Icon(
-                  Icons.system_update_alt,
-                  color: palette.linkAccent,
-                ),
+              _ResponsiveSettingTile(
+                icon: Icons.system_update_alt,
+                iconColor: palette.linkAccent,
+                palette: palette,
                 title: Text(
                   updater.currentVersion.isNotEmpty
                       ? 'Versión instalada: v${updater.currentVersion}'
@@ -1716,12 +1771,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       : (updater.lastCheckedAt != null
                             ? 'Última comprobación: ${_formatDateTime(updater.lastCheckedAt!)}'
                             : 'Aún no se comprobó la versión.'),
-                  style: TextStyle(color: palette.textMuted),
                 ),
                 onTap: updater.hasUpdate
                     ? () => UpdateDialog.show(context)
                     : null,
-                trailing: updater.isChecking
+                keepInlineControlOnCompact: updater.isChecking,
+                control: updater.isChecking
                     ? const SizedBox(
                         width: 20,
                         height: 20,
@@ -1730,12 +1785,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     : updater.hasUpdate
                     ? Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
+                          horizontal: 10,
+                          vertical: 5,
                         ),
                         decoration: BoxDecoration(
                           color: palette.primary,
-                          borderRadius: BorderRadius.circular(3),
+                          borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
                           updater.isReadyToInstall
@@ -2030,15 +2085,115 @@ class _SectionHeader extends StatelessWidget {
           Icon(icon, size: 18, color: palette.linkAccent),
           const SizedBox(width: 8),
         ],
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 15.5,
-            fontWeight: FontWeight.w600,
-            color: palette.linkAccent,
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w600,
+              color: palette.linkAccent,
+            ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Fila de configuración responsiva que ubica el control a la derecha en
+/// pantallas amplias y debajo de la descripción en pantallas compactas/móviles
+/// para evitar que los textos queden aplastados o se desborden al hacer zoom.
+class _ResponsiveSettingTile extends StatelessWidget {
+  const _ResponsiveSettingTile({
+    required this.icon,
+    required this.iconColor,
+    required this.palette,
+    required this.title,
+    this.subtitle,
+    this.control,
+    this.onTap,
+    this.keepInlineControlOnCompact = false,
+  });
+
+  static const double _compactBreakpoint = 560;
+
+  final IconData icon;
+  final Color iconColor;
+  final MielPalette palette;
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? control;
+  final VoidCallback? onTap;
+  final bool keepInlineControlOnCompact;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final titleStyle =
+        textTheme.bodyLarge?.copyWith(color: palette.textPrimary) ??
+        TextStyle(fontSize: 16, color: palette.textPrimary);
+    final subtitleStyle =
+        textTheme.bodyMedium?.copyWith(color: palette.textMuted) ??
+        TextStyle(fontSize: 14, color: palette.textMuted);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stackControl =
+            control != null &&
+            !keepInlineControlOnCompact &&
+            constraints.maxWidth < _compactBreakpoint;
+
+        final textBlock = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DefaultTextStyle.merge(style: titleStyle, child: title),
+            if (subtitle != null) ...[
+              const SizedBox(height: 3),
+              DefaultTextStyle.merge(style: subtitleStyle, child: subtitle!),
+            ],
+          ],
+        );
+
+        final content = stackControl
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(icon, color: iconColor),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(child: textBlock),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 40),
+                    child: control!,
+                  ),
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Icon(icon, color: iconColor),
+                  const SizedBox(width: 16),
+                  Expanded(child: textBlock),
+                  if (control != null) ...[const SizedBox(width: 16), control!],
+                ],
+              );
+
+        return InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: content,
+          ),
+        );
+      },
     );
   }
 }
@@ -2131,17 +2286,15 @@ class _OfflineCacheStatsTileState
         ? 'Calculando peso…'
         : '${_cacheMb.toStringAsFixed(1)} MB de ${session.offlineCacheMaxMb} MB';
 
-    return ListTile(
-      leading: Icon(
-        Icons.cleaning_services_outlined,
-        color: widget.palette.linkAccent,
-      ),
+    return _ResponsiveSettingTile(
+      icon: Icons.cleaning_services_outlined,
+      iconColor: widget.palette.linkAccent,
+      palette: widget.palette,
       title: Text('Espacio en disco ocupado: $sizeText'),
-      subtitle: Text(
+      subtitle: const Text(
         'Páginas HTML, datos estructurados e imágenes cacheadas localmente.',
-        style: TextStyle(color: widget.palette.textMuted),
       ),
-      trailing: OutlinedButton(
+      control: OutlinedButton(
         onPressed: _loading ? null : _clearCache,
         child: const Text('Vaciar caché'),
       ),
