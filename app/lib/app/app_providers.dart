@@ -22,7 +22,8 @@ import '../core/network/miel_server_status_classifier.dart';
 import '../core/storage/offline_media_service.dart';
 import '../core/sync/offline_prefetcher.dart';
 import '../core/theme/miel_theme.dart';
-import '../features/modules/module_providers.dart' show clearSessionHtmlCache;
+import '../features/modules/module_providers.dart'
+    show clearSessionHtmlCache, seedSessionHtmlCache;
 import '../features/navigation/draft_dirty_registry.dart';
 import '../features/navigation/navigation_history_controller.dart';
 import '../platform/updater/updater_controller.dart';
@@ -644,7 +645,11 @@ class AppSessionController extends Notifier<AppSessionState> {
       final client = await ref.read(mielClientProvider.future);
       final db = ref.read(databaseProvider);
       final notifService = ref.read(notificationServiceProvider);
-      final engine = SyncEngine(client: client, database: db);
+      final engine = SyncEngine(
+        client: client,
+        database: db,
+        onHtmlCached: seedSessionHtmlCache,
+      );
 
       final summary1 = await engine.runCycle1(
         loadCredentials: loadActiveCredentials,

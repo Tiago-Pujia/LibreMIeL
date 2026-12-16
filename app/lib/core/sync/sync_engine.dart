@@ -20,12 +20,14 @@ class SyncEngine {
     required this._client,
     required AppDatabase database,
     NowProvider? nowProvider,
+    this.onHtmlCached,
   }) : _db = database,
        _now = nowProvider ?? DateTime.now;
 
   final MielApiClient _client;
   final AppDatabase _db;
   final NowProvider _now;
+  final void Function(String cacheKey, String html)? onHtmlCached;
 
   static const String _modContenidos = 'contenidos';
   static const String _modPortafolio = 'portafolio';
@@ -53,6 +55,7 @@ class SyncEngine {
         isLikelyMielMaintenanceHtml(html)) {
       return;
     }
+    onHtmlCached?.call(cacheKey, html);
     try {
       await _db.putOfflinePage(
         cacheKey: cacheKey,

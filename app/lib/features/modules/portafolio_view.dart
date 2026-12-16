@@ -120,8 +120,10 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
           trailing: MielActionButton(
             label: 'Actualizar',
             icon: Icons.refresh,
-            onPressed: () =>
-                ref.invalidate(portafolioPracticasProvider(idComision)),
+            onPressed: () {
+              markForceLiveCacheKeys(['portafolio:practicas:$idComision']);
+              ref.invalidate(portafolioPracticasProvider(idComision));
+            },
           ),
         ),
         const SizedBox(height: 16),

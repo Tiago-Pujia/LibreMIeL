@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
@@ -119,4 +120,55 @@ void main() {
 
     expect(adapter.maxConcurrentRequests, 1);
   });
+
+  test('DioMielClient reintenta rápido ante connectionTimeout o socket keep-alive cerrado y registra métricas', () async {
+    var attempts = 0;
+    final dio = Dio(BaseOptions(baseUrl: kMielBaseUrl))
+      ..httpClientAdapter = _FlakyAdapter((options) async {
+        attempts++;
+        if (attempts == 1) {
+          throw DioException.connectionTimeout(
+            timeout: const Duration(seconds: 4),
+            requestOptions: options,
+          );
+        }
+        if (attempts == 2) {
+          throw DioException(
+            requestOptions: options,
+            type: DioExceptionType.unknown,
+            error: const HttpException(
+              'Connection closed before full header was received',
+            ),
+          );
+        }
+        return ResponseBody.fromString('<html>ok</html>', 200);
+      });
+
+    final client = DioMielClient(cookieJar: CookieJar(), dio: dio);
+    final html = await runWithMielRequestPriority(
+      MielRequestPriority.high,
+      () => client.fetchContenidosHtml('300'),
+    );
+
+    expect(html, '<html>ok</html>');
+    expect(attempts, 3);
+    expect(DioMielClient.recentMetrics, isNotEmpty);
+    expect(DioMielClient.recentMetrics.last.statusCode, 200);
+  });
+}
+
+class _FlakyAdapter implements HttpClientAdapter {
+  _FlakyAdapter(this._handler);
+
+  final Future<ResponseBody> Function(RequestOptions options) _handler;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) => _handler(options);
+
+  @override
+  void close({bool force = false}) {}
 }

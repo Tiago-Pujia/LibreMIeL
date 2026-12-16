@@ -312,7 +312,10 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
             box: box,
             currentPage: 1,
             totalPages: 1,
-            onRefresh: () => ref.invalidate(mensajeriaUnifiedInboxProvider),
+            onRefresh: () {
+              clearSessionHtmlCache();
+              ref.invalidate(mensajeriaUnifiedInboxProvider);
+            },
           ),
           if (_showFilters) ...[
             const SizedBox(height: 12),
@@ -353,7 +356,12 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
             box: box,
             currentPage: _currentPage,
             totalPages: 1,
-            onRefresh: () => ref.invalidate(mensajeriaBandejaProvider(boxKey)),
+            onRefresh: () {
+              markForceLiveCacheKeys([
+                'mensajeria:${box.name}:$idComision:p$_currentPage',
+              ]);
+              ref.invalidate(mensajeriaBandejaProvider(boxKey));
+            },
           ),
           if (_showFilters) ...[
             const SizedBox(height: 12),
@@ -371,7 +379,12 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
             box: box,
             currentPage: _currentPage,
             totalPages: 1,
-            onRefresh: () => ref.invalidate(mensajeriaBandejaProvider(boxKey)),
+            onRefresh: () {
+              markForceLiveCacheKeys([
+                'mensajeria:${box.name}:$idComision:p$_currentPage',
+              ]);
+              ref.invalidate(mensajeriaBandejaProvider(boxKey));
+            },
           ),
           if (_showFilters) ...[
             const SizedBox(height: 12),
@@ -393,7 +406,12 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
             box: box,
             currentPage: pageData.currentPage,
             totalPages: pageData.totalPages,
-            onRefresh: () => ref.invalidate(mensajeriaBandejaProvider(boxKey)),
+            onRefresh: () {
+              markForceLiveCacheKeys([
+                'mensajeria:${box.name}:$idComision:p$_currentPage',
+              ]);
+              ref.invalidate(mensajeriaBandejaProvider(boxKey));
+            },
           ),
           if (_showFilters) ...[
             const SizedBox(height: 12),

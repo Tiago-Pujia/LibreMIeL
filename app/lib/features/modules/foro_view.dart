@@ -453,7 +453,10 @@ class _ForoViewState extends ConsumerState<ForoView> {
               MielActionButton(
                 label: 'Actualizar',
                 icon: Icons.refresh,
-                onPressed: () => ref.invalidate(foroTemasProvider(idComision)),
+                onPressed: () {
+                  markForceLiveCacheKeys(['foro:temas:$idComision']);
+                  ref.invalidate(foroTemasProvider(idComision));
+                },
               ),
             ],
           ),

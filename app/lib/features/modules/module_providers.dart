@@ -17,7 +17,7 @@ import '../navigation/navigation_history_entry.dart';
 enum MensajeriaBoxKind { entrada, salida, borradores, favoritos }
 
 // --- Bfcache de sesión en memoria (Fase 12) ---
-const Duration _kSessionHtmlCacheTtl = Duration(seconds: 60);
+const Duration _kSessionHtmlCacheTtl = Duration(minutes: 2);
 
 int _sessionBfCacheGeneration = -1;
 final LinkedHashMap<String, ({String html, DateTime cachedAt})>
@@ -25,6 +25,17 @@ _sessionBfHtmlCache =
     LinkedHashMap<String, ({String html, DateTime cachedAt})>();
 final Set<String> _forceLiveCacheKeys = <String>{};
 final Set<String> _bfCacheExpectedKeys = <String>{};
+
+/// Pre-carga una página HTML segura en el caché en memoria de la sesión
+/// (por ejemplo tras una consulta de solo lectura realizada por `SyncEngine`).
+void seedSessionHtmlCache(String cacheKey, String html) {
+  if (cacheKey.isEmpty || html.isEmpty) return;
+  _sessionBfHtmlCache.remove(cacheKey);
+  _sessionBfHtmlCache[cacheKey] = (html: html, cachedAt: DateTime.now());
+  while (_sessionBfHtmlCache.length > 40) {
+    _sessionBfHtmlCache.remove(_sessionBfHtmlCache.keys.first);
+  }
+}
 
 /// Limpia el caché HTML en memoria de la sesión (por ejemplo tras una escritura
 /// o cuando la sincronización detecta novedades nuevas).

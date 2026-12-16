@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -265,39 +267,100 @@ abstract class MielWriter {
   });
 }
 
+/// Métrica de latencia de una petición HTTP hacia MIeL para diagnóstico y monitoreo.
+class MielHttpRequestMetric {
+  const MielHttpRequestMetric({
+    required this.timestamp,
+    required this.path,
+    required this.priority,
+    required this.attempt,
+    required this.elapsedMs,
+    this.statusCode,
+    this.errorType,
+  });
+
+  final DateTime timestamp;
+  final String path;
+  final MielRequestPriority priority;
+  final int attempt;
+  final int elapsedMs;
+  final int? statusCode;
+  final String? errorType;
+
+  @override
+  String toString() {
+    final outcome = statusCode != null
+        ? 'HTTP $statusCode'
+        : 'ERR(${errorType ?? 'unknown'})';
+    return '[MielHTTP] ${priority.name} #$attempt $path -> $outcome (${elapsedMs}ms)';
+  }
+}
+
 /// Cliente HTTP nativo de LibreMIeL basado en `Dio` + `CookieJar`.
 ///
-/// - Mantiene `PHPSESSID` y `SESSID` (afinidad de nodo).
-/// - Ejecuta peticiones de forma secuencial para no sobrecargar los servidores de UNLaM.
-/// - Aplica backoff exponencial únicamente en errores transitorios (`5xx` / timeout).
+/// - Mantiene `PHPSESSID` y `SESSID` (afinidad de nodo) reutilizando sockets keep-alive.
+/// - Ejecuta peticiones de forma secuencial priorizada para no sobrecargar los servidores de UNLaM.
+/// - Aplica `connectTimeout` ágil (4 s) y reintentos rápidos ante paquetes SYN descartados o
+///   sockets keep-alive expirados en el servidor de MIeL.
 class DioMielClient implements MielInteractiveReader, MielWriter {
   DioMielClient({
     required this._cookieJar,
     Dio? dio,
-    this.maxRetries = 2,
-    this.initialBackoff = const Duration(milliseconds: 600),
+    this.maxRetries = 3,
+    this.initialBackoff = const Duration(milliseconds: 200),
   }) : _dio =
            dio ??
            Dio(
              BaseOptions(
                baseUrl: kMielBaseUrl,
-               connectTimeout: const Duration(seconds: 20),
-               receiveTimeout: const Duration(seconds: 25),
+               connectTimeout: const Duration(seconds: 4),
+               receiveTimeout: const Duration(seconds: 15),
                followRedirects: true,
                maxRedirects: 5,
                responseType: ResponseType.plain,
                headers: const {
-                 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 LibreMIeL/0.2',
+                 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 LibreMIeL/0.3',
                  'Accept-Language': 'es-AR,es;q=0.9',
+                 'Connection': 'keep-alive',
                },
                validateStatus: (status) => status != null && status < 500,
              ),
            ) {
+    if (dio == null) {
+      _dio.httpClientAdapter = IOHttpClientAdapter(
+        createHttpClient: () {
+          final client = HttpClient();
+          client.idleTimeout = const Duration(seconds: 90);
+          client.maxConnectionsPerHost = 2;
+          client.connectionTimeout = const Duration(seconds: 4);
+          return client;
+        },
+      );
+    }
     final alreadyHasCookieMgr = _dio.interceptors.any(
       (i) => i is CookieManager,
     );
     if (!alreadyHasCookieMgr) {
       _dio.interceptors.add(CookieManager(_cookieJar));
+    }
+  }
+
+  /// Últimas 100 métricas de peticiones HTTP realizadas a MIeL (útil para diagnóstico).
+  static final ListQueue<MielHttpRequestMetric> _recentMetrics =
+      ListQueue<MielHttpRequestMetric>();
+
+  static List<MielHttpRequestMetric> get recentMetrics =>
+      List<MielHttpRequestMetric>.unmodifiable(_recentMetrics);
+
+  static void _recordMetric(MielHttpRequestMetric metric) {
+    _recentMetrics.addLast(metric);
+    while (_recentMetrics.length > 100) {
+      _recentMetrics.removeFirst();
+    }
+    if (metric.elapsedMs >= 500 ||
+        metric.errorType != null ||
+        metric.attempt > 1) {
+      developer.log(metric.toString(), name: 'LibreMIeL.HTTP');
     }
   }
 
@@ -381,13 +444,29 @@ class DioMielClient implements MielInteractiveReader, MielWriter {
   }
 
   Future<Response<T>> _requestWithBackoff<T>(
-    Future<Response<T>> Function() send,
-  ) async {
+    Future<Response<T>> Function() send, {
+    String pathLabel = '',
+  }) async {
+    final priority = _currentZoneRequestPriority(MielRequestPriority.normal);
     var delay = initialBackoff;
     for (var attempt = 0; ; attempt++) {
+      final sw = Stopwatch()..start();
       try {
         final response = await send();
+        sw.stop();
         final status = response.statusCode ?? 0;
+        _recordMetric(
+          MielHttpRequestMetric(
+            timestamp: DateTime.now(),
+            path: pathLabel.isNotEmpty
+                ? pathLabel
+                : response.requestOptions.path,
+            priority: priority,
+            attempt: attempt + 1,
+            elapsedMs: sw.elapsedMilliseconds,
+            statusCode: status,
+          ),
+        );
         if (status >= 500 && attempt < maxRetries) {
           await Future<void>.delayed(delay);
           delay *= 2;
@@ -395,15 +474,38 @@ class DioMielClient implements MielInteractiveReader, MielWriter {
         }
         return response;
       } on DioException catch (e) {
+        sw.stop();
+        final isStaleSocket =
+            e.type == DioExceptionType.unknown &&
+            (e.error is SocketException ||
+                e.error is HttpException ||
+                e.error is HandshakeException);
+        final isFastConnectRetry =
+            e.type == DioExceptionType.connectionTimeout || isStaleSocket;
         final isTransient =
-            e.type == DioExceptionType.connectionTimeout ||
+            isFastConnectRetry ||
             e.type == DioExceptionType.receiveTimeout ||
             e.type == DioExceptionType.sendTimeout ||
             e.type == DioExceptionType.connectionError ||
             (e.response?.statusCode ?? 0) >= 500;
+        _recordMetric(
+          MielHttpRequestMetric(
+            timestamp: DateTime.now(),
+            path: pathLabel.isNotEmpty ? pathLabel : e.requestOptions.path,
+            priority: priority,
+            attempt: attempt + 1,
+            elapsedMs: sw.elapsedMilliseconds,
+            statusCode: e.response?.statusCode,
+            errorType: isStaleSocket ? 'staleSocket' : e.type.name,
+          ),
+        );
         if (isTransient && attempt < maxRetries) {
-          await Future<void>.delayed(delay);
-          delay *= 2;
+          await Future<void>.delayed(
+            isFastConnectRetry ? const Duration(milliseconds: 150) : delay,
+          );
+          if (!isFastConnectRetry) {
+            delay *= 2;
+          }
           continue;
         }
         rethrow;
