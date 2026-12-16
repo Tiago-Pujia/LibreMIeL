@@ -92,6 +92,33 @@ void main() {
       expect(s3.roleLabel, 'Alumno/a');
     });
 
+    test('formatSubjectTitle normaliza títulos en MAYÚSCULAS preservando romanos, siglas y títulos mixtos', () {
+      expect(
+        formatSubjectTitle('VIRTUALIZACION DE HARDWARE'),
+        'Virtualizacion de Hardware',
+      );
+      expect(
+        formatSubjectTitle('ARQUITECTURA DE SISTEMAS SOFTWARE'),
+        'Arquitectura de Sistemas Software',
+      );
+      expect(
+        formatSubjectTitle('ANALISIS MATEMATICO II'),
+        'Analisis Matematico II',
+      );
+      expect(
+        formatSubjectTitle('REDES DE COMPUTADORAS Y TCP/IP'),
+        'Redes de Computadoras y TCP/IP',
+      );
+      expect(
+        formatSubjectTitle('PROGRAMACION ORIENTADA A OBJETOS (POO)'),
+        'Programacion Orientada a Objetos (POO)',
+      );
+      expect(
+        formatSubjectTitle('  Gestión Aplicada al Desarrollo de Software I  '),
+        'Gestión Aplicada al Desarrollo de Software I',
+      );
+    });
+
     test('parseCursoDetallesHtml extrae metadatos oficiales y docentes con fotos de perfil', () {
       final details = parseCursoDetallesHtml(fixtureCursoDetalles, '117967');
       expect(details.courseTitle, 'ARQUITECTURA DE SISTEMAS SOFTWARE');

@@ -47,6 +47,144 @@ String cleanWhitespace(String input) {
       .trim();
 }
 
+const Set<String> _spanishMinorWords = {
+  'a',
+  'al',
+  'con',
+  'de',
+  'del',
+  'desde',
+  'e',
+  'el',
+  'en',
+  'entre',
+  'hacia',
+  'hasta',
+  'la',
+  'las',
+  'los',
+  'o',
+  'para',
+  'por',
+  'sin',
+  'sobre',
+  'u',
+  'un',
+  'una',
+  'unas',
+  'unos',
+  'y',
+};
+
+const Set<String> _preservedUppercaseTokens = {
+  'I',
+  'II',
+  'III',
+  'IV',
+  'V',
+  'VI',
+  'VII',
+  'VIII',
+  'IX',
+  'X',
+  'DIIT',
+  'UNLAM',
+  'SQL',
+  'HTML',
+  'CSS',
+  'API',
+  'IA',
+  'SO',
+  'POO',
+  'UML',
+  'ERP',
+  'TIC',
+  'TICS',
+  'TCP',
+  'IP',
+  'BD',
+  'UX',
+  'UI',
+  'PHP',
+  'XML',
+  'JSON',
+  'HTTP',
+  'IOT',
+  'PC',
+  'CPU',
+  'GPU',
+  'RAM',
+  'USB',
+  'AI',
+  'ML',
+};
+
+/// Normaliza títulos de materias escritos íntegramente en MAYÚSCULAS a formato
+/// título en español (ej. `"VIRTUALIZACION DE HARDWARE"` → `"Virtualizacion de Hardware"`),
+/// preservando números romanos, siglas conocidas y títulos ya mixtos.
+String formatSubjectTitle(String input) {
+  final cleaned = cleanWhitespace(input);
+  if (cleaned.isEmpty) return '';
+
+  // Solo transformar si todo el texto está en MAYÚSCULAS (sin minúsculas).
+  final isAllCaps =
+      cleaned == cleaned.toUpperCase() && cleaned != cleaned.toLowerCase();
+  if (!isAllCaps) return cleaned;
+
+  final words = cleaned.split(' ');
+  final formatted = <String>[];
+  var forceCapitalizeNext = true;
+
+  for (var i = 0; i < words.length; i++) {
+    final rawWord = words[i];
+    formatted.add(
+      _formatTitleToken(
+        rawWord,
+        forceCapitalize: forceCapitalizeNext || i == 0,
+      ),
+    );
+    forceCapitalizeNext =
+        rawWord.endsWith(':') || rawWord.endsWith('-') || rawWord.endsWith('–');
+  }
+
+  return formatted.join(' ');
+}
+
+String _formatTitleToken(String token, {required bool forceCapitalize}) {
+  if (token.isEmpty) return token;
+
+  if (token.contains('/') || token.contains('-')) {
+    return token.replaceAllMapped(RegExp(r'[^/\-]+'), (m) {
+      return _formatTitleToken(m.group(0)!, forceCapitalize: true);
+    });
+  }
+
+  final match = RegExp(
+    r'^([^\p{L}\p{N}]*)([\p{L}\p{N}]+)([^\p{L}\p{N}]*)$',
+    unicode: true,
+  ).firstMatch(token);
+  if (match == null) return token;
+
+  final prefix = match.group(1)!;
+  final core = match.group(2)!;
+  final suffix = match.group(3)!;
+  final upperCore = core.toUpperCase();
+
+  if (_preservedUppercaseTokens.contains(upperCore)) {
+    return '$prefix$upperCore$suffix';
+  }
+
+  final lowerCore = core.toLowerCase();
+  if (!forceCapitalize &&
+      prefix.isEmpty &&
+      _spanishMinorWords.contains(lowerCore)) {
+    return '$prefix$lowerCore$suffix';
+  }
+
+  final capitalized = lowerCore[0].toUpperCase() + lowerCore.substring(1);
+  return '$prefix$capitalized$suffix';
+}
+
 /// Resuelve una URL relativa de MIeL a URL absoluta.
 String resolveMielUrl(String? rawHref) {
   if (rawHref == null) return '';

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/miel_models.dart';
+import '../parsers/text_normalizer.dart';
 import '../storage/app_database.dart';
 
 /// Paleta cromática fiel a MIeL UNLaM (modo claro y modo oscuro).
@@ -505,8 +506,8 @@ extension SubjectMielUiExt on Subject {
     }
   }
 
-  /// Título limpio de la materia sin espacios sobrantes al inicio o final.
-  String get displayName => name.trim();
+  /// Título limpio de la materia en formato título (normalizando MAYÚSCULAS sostenidas).
+  String get displayName => formatSubjectTitle(name);
 
   /// Formato exacto de MIeL: `3622 - Com: 12-6300 - Alumno/a` (omitiendo segmentos vacíos).
   String get formattedSubtitle {

@@ -4,7 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/models/miel_models.dart';
-import '../../core/network/miel_client.dart';
+import '../../core/parsers/text_normalizer.dart';
 import '../../core/storage/app_database.dart';
 import '../../core/theme/libremiel_brand.dart';
 import '../../core/theme/miel_theme.dart';
@@ -1178,8 +1178,8 @@ class _MielCourseDetailDialog extends ConsumerWidget {
               .toList();
 
     final courseTitle = (liveDetails?.courseTitle.trim().isNotEmpty == true)
-        ? liveDetails!.courseTitle.trim()
-        : subject.displayName.toUpperCase();
+        ? formatSubjectTitle(liveDetails!.courseTitle)
+        : subject.displayName;
     final courseCode = (liveDetails?.courseCode.isNotEmpty == true)
         ? liveDetails!.courseCode
         : subject.subjectCode;
