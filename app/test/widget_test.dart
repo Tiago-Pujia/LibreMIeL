@@ -172,9 +172,12 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Barra superior superior: Mi perfil · Cerrar sesión (sin Sincronizar)
+      // Barra superior: Mi perfil · Cerrar sesión; sin botones redundantes de Sincronizar ni Configuración arriba a la derecha
       expect(find.text('Mi perfil'), findsOneWidget);
       expect(find.text('Sincronizar'), findsNothing);
+      expect(find.byTooltip('Sincronizar ahora'), findsNothing);
+      expect(find.byTooltip('Ajustes y perfil'), findsNothing);
+      expect(find.byIcon(Icons.brightness_4), findsOneWidget);
 
       // Barra lateral sin "Materias Activas" (la casita del breadcrumb cumple esa función):
       // Funcionalidades (Ajustes, Notificaciones, Respaldo offline), Abrir MIeL web, Sitio web, Repositorio GitHub, Reportar Bug

@@ -598,14 +598,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
                   _openModule(activeSubject, tool);
                 }
               },
-              onSyncNow: () => ref
-                  .read(appSessionProvider.notifier)
-                  .syncNow(includeCycle2: true),
               onToggleTheme: () => ref
                   .read(appSessionProvider.notifier)
                   .toggleThemeMode(Theme.of(context).brightness),
-              onGoAjustes: () =>
-                  _goAjustes(initialTab: MielProfileTab.ajustesLibreMiel),
               onLogout: () => ref.read(appSessionProvider.notifier).logout(),
             ),
 
@@ -768,9 +763,7 @@ class _MielDoubleHeader extends StatelessWidget {
     required this.onOpenProfile,
     required this.onSelectSubject,
     required this.onSelectTool,
-    required this.onSyncNow,
     required this.onToggleTheme,
-    required this.onGoAjustes,
     required this.onLogout,
   });
 
@@ -793,9 +786,7 @@ class _MielDoubleHeader extends StatelessWidget {
   final VoidCallback onOpenProfile;
   final ValueChanged<Subject> onSelectSubject;
   final ValueChanged<MielToolKind> onSelectTool;
-  final VoidCallback onSyncNow;
   final VoidCallback onToggleTheme;
-  final VoidCallback onGoAjustes;
   final VoidCallback onLogout;
 
   @override
@@ -946,36 +937,11 @@ class _MielDoubleHeader extends StatelessWidget {
 
               const Spacer(),
 
-              // Derecha: Sincronizar + Campana de notificaciones + Contraste claro/oscuro + Ajustes (+ Usuario/Salir en móvil)
-              if (session.isSyncing)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10),
-                  child: SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  ),
-                )
-              else
-                _NavIconAction(
-                  tooltip: 'Sincronizar ahora',
-                  icon: Icons.sync,
-                  onTap: onSyncNow,
-                ),
-
+              // Derecha: Contraste claro/oscuro (+ Usuario/Salir en móvil)
               _NavIconAction(
                 tooltip: 'Cambiar modo claro / oscuro',
                 icon: Icons.brightness_4,
                 onTap: onToggleTheme,
-              ),
-
-              _NavIconAction(
-                tooltip: 'Ajustes y perfil',
-                icon: Icons.settings,
-                onTap: onGoAjustes,
               ),
 
               if (isMobileHeader) ...[
@@ -993,7 +959,7 @@ class _MielDoubleHeader extends StatelessWidget {
             ],
           ),
         ),
-        if (session.showBrowserNavControls && session.isSyncing)
+        if (session.isSyncing)
           LinearProgressIndicator(
             minHeight: 2,
             backgroundColor: palette.primary,
