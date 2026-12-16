@@ -16,13 +16,13 @@ Este documento describe en detalle las próximas fases planificadas para **Libre
 | **Fase 3** | Escritura y Envío de Contenido | ✅ Completado | Enviar mensajes, subir entregas de Portafolio, participar en Foros y acciones interactivas |
 | **Fase 4** | Descarga Masiva (Foros y Contenidos) | ✅ Completado | Respaldo organizado por materia de archivos y foros completos antes de la depuración cuatrimestral |
 | **Fase 5** | Sesión Permanente | ✅ Completado | Persistencia local de credenciales, renovación silenciosa y auto-login continuo hasta logout manual |
-| **Fase 6** | Buscador Global Offline | ⏳ Planificado | Búsqueda instantánea *full-text* (SQLite FTS5) sobre todas las materias sin conexión |
 | **Fase 7** | Integración con IA | ⏳ Planificado | Asistente de estudio *local-first* (Ollama/local o BYOK) sobre el material descargado de la cátedra |
 | **Fase 8** | Actualizador Automático en la App | ✅ Completado | Alertas de nuevos releases en GitHub y actualización automática/asistida por SO sin salir al navegador |
 | **Fase 9** | Modo Offline y Contingencia ante Caídas de MIeL | ✅ Completado | Navegación opcional sin conexión (Contenidos, Mensajería, Foros, Portafolio) con sesión activa y aviso de servidor caído |
 | **Fase 10** | App Widget en Pantalla de Inicio (Android) | ✅ Completado | Widgets nativos en pantalla de inicio para resumen de novedades y materias |
 | **Fase 11** | Soporte para iOS e iPadOS | ⏳ Planificado | Target `app/ios/`, adaptación de notificaciones/background, compilación `.ipa` en CI/CD y distribución (ver [`PLAN_IMPLEMENTACION_FASE_11.md`](PLAN_IMPLEMENTACION_FASE_11.md)) |
 | **Fase 12** | Navegación y Experiencia tipo Navegador Web | ✅ Completado | Historial Back/Forward (`Mouse 4/5`, `Alt+←/→`, Android `PopScope`), recarga contextual (`F5`/`Ctrl+R`), `Ctrl+F`, zoom, atajos web y *bfcache* sin efectos colaterales |
+| **Fase 13** | Integración con MIeL Histórico | ⏳ Planificado | Navegación en modo solo lectura de cuatrimestres anteriores (`mielhistorico.unlam.edu.ar`) desde un botón con selector de cuatrimestre en la barra lateral (ver [`PLAN_IMPLEMENTACION_FASE_13.md`](PLAN_IMPLEMENTACION_FASE_13.md)) |
 
 > Ver el estado completo en [**STATUS.md**](STATUS.md#tabla-general-de-estado) y el detalle de cada tarea técnica a continuación.
 
@@ -67,7 +67,7 @@ Este documento describe en detalle las próximas fases planificadas para **Libre
   - Generar un índice local (`.md`/`.html`) para enlaces externos (videos de YouTube, Google Drive, bibliografía web) que no son archivos binarios directos.
 - **Gestor de cola respetuoso con MIeL:**
   - Ejecución estrictamente **secuencial** (con pausa, cancelación, barra de progreso detallada y reintento ante errores `5xx`/timeouts) para no sobrecargar los servidores de la UNLaM.
-  - Sanitización multiplataforma de nombres y rutas (Windows, macOS, Linux, Android) y registro del catálogo descargado en SQLite (base directa para las Fases 6 y 7).
+  - Sanitización multiplataforma de nombres y rutas (Windows, macOS, Linux, Android) y registro del catálogo descargado en SQLite (base directa para la Fase 7).
 
 ---
 
@@ -90,32 +90,13 @@ Este documento describe en detalle las próximas fases planificadas para **Libre
 
 ---
 
-## Fase 6 — Buscador Global Offline
-
-**Objetivo:** Encontrar instantáneamente cualquier archivo, mensaje, hilo de foro, práctica o devolución docente a través de **todas las materias**, incluso sin conexión a internet o fuera de cuatrimestre.
-
-### Alcance funcional
-- **Índice *full-text* local (`SQLite FTS5` sobre `Drift`):**
-  - Indexación automática de todo lo sincronizado y descargado (Fase 4):
-    - **Contenidos:** nombres de archivo, carpetas, descripciones y extracción opcional de texto de documentos locales (`.pdf`, `.txt`, `.md`).
-    - **Mensajería:** asuntos, remitentes y cuerpos de mensajes leídos/cacheables.
-    - **Foros:** títulos de temas, autores, rol (`Tutor/a` / `Alumno/a`) y cuerpo de mensajes.
-    - **Portafolio:** consignas, fechas de vencimiento, estados y observaciones docentes.
-- **Experiencia de búsqueda:**
-  - Acceso global desde la barra superior (atajo `Ctrl + K` en escritorio / lupa en móvil).
-  - Búsqueda insensible a tildes y mayúsculas, con vista previa (*snippet*) resaltando las coincidencias.
-  - Filtros combinables por **materia**, **módulo**, **solo docentes (`Tutor/a`)**, **rango de fechas** y **disponible offline**.
-  - Salto directo desde el resultado al archivo descargado local o al lector nativo correspondiente.
-
----
-
 ## Fase 7 — Integración con IA (Asistente de Estudio)
 
 **Objetivo:** Incorporar herramientas de Inteligencia Artificial sobre el material real de cada materia para estudiar mejor, sin comprometer el modelo *local-first* ni la privacidad del estudiante.
 
 ### Casos de uso principales
 - **Resúmenes y síntesis:** resumir apuntes/PDFs de Contenidos, destilar hilos extensos de Foros resaltando las aclaraciones de `Tutor/a` y sintetizar correcciones/observaciones de Portafolio.
-- **Consultas con citas (RAG sobre material local):** responder preguntas sobre una materia usando los documentos y foros descargados (apoyándose en el índice de Fase 6), citando el archivo o mensaje exacto de respaldo.
+- **Consultas con citas (RAG sobre material local):** responder preguntas sobre una materia usando los documentos y foros descargados en Fase 4, citando el archivo o mensaje exacto de respaldo.
 - **Apoyo al estudio:** generación de guías de repaso, preguntas de autoevaluación/*flashcards* a partir del material de la cátedra y priorización de entregas próximas.
 
 ### Arquitectura de privacidad (sin servidor propio)
@@ -261,7 +242,7 @@ Este documento describe en detalle las próximas fases planificadas para **Libre
   - **`Ctrl + Shift + R` / `Ctrl + F5` (recarga forzada):** fuerza consulta en vivo contra MIeL evitando lectura pasiva de caché cuando exista conectividad (manteniendo el fallback seguro de Fase 9 si MIeL está caído).
 - **Atajos de navegación, búsqueda, zoom y lectura (*"etc..."*):**
   - **Navegación por teclado:** `Alt + ←` / `Alt + →` (Windows/Linux) y `Cmd + [` / `Cmd + ]` o `Cmd + ←` / `Cmd + →` (macOS) para atrás/adelante; `Alt + Home` para volver a *Materias activas*.
-  - **Búsqueda en la página (`Ctrl + F` / `Cmd + F`):** enfoca automáticamente el buscador/filtro nativo de la vista activa (barra de palabras clave en `ContenidosView`, buscador de hilo en `ForoView`, panel `#divFiltros` en `MensajeriaView`) o abre una barra rápida de búsqueda/filtrado en página, complementando al buscador global `Ctrl + K` de la Fase 6.
+  - **Búsqueda en la página (`Ctrl + F` / `Cmd + F`):** enfoca automáticamente el buscador/filtro nativo de la vista activa (barra de palabras clave en `ContenidosView`, buscador de hilo en `ForoView`, panel `#divFiltros` en `MensajeriaView`) o abre una barra rápida de búsqueda/filtrado en página.
   - **Zoom de lectura (`Ctrl + +`, `Ctrl + -`, `Ctrl + 0` y `Ctrl + Rueda del ratón`):** ajusta y persiste un factor de escala de lectura/interfaz en Ajustes (ej. `80%`–`150%`), con restablecimiento inmediato al `100%` mediante `Ctrl + 0`.
   - **Desplazamiento y cierre rápido (`Home`, `End`, `PageUp`, `PageDown`, `Esc`):** desplazamiento fluido en listados/foros extensos cuando no hay un input enfocado; `Esc` cierra en orden de prioridad diálogos modales, visor de imágenes (`InteractiveViewer`), barra de búsqueda inline o paneles de respuesta/composición.
   - **Menú contextual en enlaces y tarjetas (`Clic derecho` / `Middle Click`):** menú contextual nativo en tarjetas de materias, temas de foro, mensajes y enlaces de Contenidos con opciones *Abrir*, *Copiar enlace oficial de MIeL* al portapapeles y *Abrir en navegador web* (con `Middle Click` / `Shift + Click` como acceso rápido al navegador externo).
@@ -280,6 +261,26 @@ Este documento describe en detalle las próximas fases planificadas para **Libre
 
 ---
 
+## Fase 13 — Integración con MIeL Histórico (`mielhistorico.unlam.edu.ar`) *(Estado: ⏳ Planificado)*
+
+**Objetivo:** Permitir consultar y descargar material de cuatrimestres anteriores archivados en [`https://mielhistorico.unlam.edu.ar/`](https://mielhistorico.unlam.edu.ar/) directamente desde **LibreMIeL** mediante un botón con selector de cuatrimestre en la barra lateral, en modo **estrictamente solo lectura** y sin interferir con la cursada activa ni con `SyncEngine`.
+
+> Ver especificación técnica completa, contratos HTTP y pasos de implementación en [`PLAN_IMPLEMENTACION_FASE_13.md`](PLAN_IMPLEMENTACION_FASE_13.md).
+
+### Funcionamiento técnico relevado
+- **Índice dinámico de períodos:** `GET https://mielhistorico.unlam.edu.ar/` es público y publica enlaces por prefijo de período (`1C2026`, `2C2025`, `3C2025`, ..., `1C2021` y `INGRESO2026`–`INGRESO2021`), por lo que LibreMIeL descubrirá la lista dinámicamente sin hardcodear cuatrimestres.
+- **Instancias por sub-path (`/{TERM}/`):** cada cuatrimestre replica el mismo contrato de autenticación (`POST /{TERM}/principal/event/login/` con JSON `{"estado": 0|1|2|3}`) y la misma estructura DOM (`.materia-bloque`, `cursoDetalles`, `Contenidos`, `Portafolio`, `Mensajería` y `forov2`).
+- **Aislamiento obligatorio de cookies (`path=/`):** las instancias históricas emiten `PHPSESSID` y `SESSID` con `path=/` en `mielhistorico.unlam.edu.ar`; por ello cada consulta histórica usará un `CookieJar` y cliente `DioMielClient(baseUrl: ...)` completamente aislados de `miel.unlam.edu.ar` y limpios al cambiar de cuatrimestre.
+- **Protección anti-bloqueo (`estado != 0`):** si el estudiante cambió su clave después de un cuatrimestre antiguo, se detienen los reintentos inmediatamente y se ofrece ingresar la clave histórica puntual sin sobrescribir las credenciales principales.
+
+### Alcance funcional y UX
+- **Botón + selector de cuatrimestre en la barra lateral (`_MielSidebar`):** dentro de *Funcionalidades*, acceso **MIeL Histórico** con selector desplegable agrupado por año y cursos de ingreso, más retorno directo a *MIeL actual*.
+- **Banner visual de contexto histórico:** indicador persistente del cuatrimestre consultado (`Solo lectura`) con cambio rápido de período y botón para volver a la cursada activa.
+- **Lectores nativos en modo solo lectura + descargas/respaldo:** reutilización de `ContenidosView`, `MensajeriaView`, `ForoView` y `PortafolioView` con acciones de escritura ocultas, soporte para apertura directa de PDFs según SO y respaldo masivo en subcarpeta aislada (`Respaldos/Historico/{TERM}/`).
+- **Aislamiento de fondo:** `SyncEngine`, notificaciones, `WorkManager`, tabla `Subjects` y widgets Android permanecen dedicados exclusivamente al cuatrimestre activo en `miel.unlam.edu.ar`.
+
+---
+
 ## Tareas y Mejoras Pendientes
 
 A continuación se detallan las tareas y mejoras técnicas planificadas para las próximas iteraciones de desarrollo, consolidando las fases restantes del proyecto, mejoras de plataforma y auditorías de calidad:
@@ -292,9 +293,10 @@ A continuación se detallan las tareas y mejoras técnicas planificadas para las
   - Almacenar la base SQLite en `ApplicationSupport` para protegerla de borrado accidental en la app Archivos.
   - Registrar handlers de segundo plano con `BGTaskScheduler` (`workmanager_apple`) y canal nativo `ios_system` para compartir descargas.
   - Implementar job de compilación automatizada `build-ios` en GitHub Actions (`macos-latest`) para generar paquetes `.ipa` sin requerir una Mac local.
-- **Fase 6 — Buscador Global Offline:**
-  - Implementar tablas virtuales FTS5 en SQLite (`Drift`) indexando Contenidos, Mensajería, Foros y Portafolio.
-  - Exponer interfaz de búsqueda global (`Ctrl + K` en escritorio / botón de lupa en móvil) con filtros por materia, módulo, docente y fecha.
+- **Fase 13 — Integración con MIeL Histórico (`mielhistorico.unlam.edu.ar`):**
+  - Ejecutar el plan técnico documentado en [`docs/PLAN_IMPLEMENTACION_FASE_13.md`](PLAN_IMPLEMENTACION_FASE_13.md).
+  - Parametrizar `baseUrl` en `DioMielClient` y `resolveMielUrl`, parsear dinámicamente el índice de cuatrimestres y aislar el `CookieJar` histórico.
+  - Agregar el botón **MIeL Histórico** con selector de cuatrimestre en la barra lateral y habilitar los lectores nativos en modo `readOnly: true` con descarga/apertura de PDFs y respaldo masivo.
 - **Fase 7 — Integración con IA (Asistente de Estudio):**
   - Módulo opcional *local-first* y BYOK (Ollama, LM Studio o API keys de usuario) para resúmenes de apuntes y consultas RAG con citas directas a los archivos de la cátedra, garantizando total privacidad y anonimización de datos.
 
@@ -320,7 +322,7 @@ A continuación se detallan las tareas y mejoras técnicas planificadas para las
   - Supresión nativa de `first-frame` en el runner C++ de Linux y Windows para evitar parpadeos visuales al iniciar con el sistema.
   - Servicio `DesktopTrayService` que inicializa el tray y mantiene LibreMIeL en segundo plano sin mostrar la ventana principal hasta que el usuario lo solicite.
 
-### 5. Revisar y Reorganizar el Panel de Configuración (Ajustes)
+### 5. Revisar y Reorganizar el Panel de Configuración (Ajustes) *(Estado: ✅ Completado)*
 - **Componentes involucrados:** `app/lib/features/settings/settings_screen.dart`, `AppDatabase` (`SettingKeys`) y providers de Riverpod.
 - **Alcance:**
   - Auditar integralmente la pantalla de Ajustes para verificar consistencia visual, orden y usabilidad.
