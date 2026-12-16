@@ -22,7 +22,7 @@ Este documento describe en detalle las próximas fases planificadas para **Libre
 | **Fase 10** | App Widget en Pantalla de Inicio (Android) | ✅ Completado | Widgets nativos en pantalla de inicio para resumen de novedades y materias |
 | **Fase 11** | Soporte para iOS e iPadOS | ⏳ Planificado | Target `app/ios/`, adaptación de notificaciones/background, compilación `.ipa` en CI/CD y distribución (ver [`PLAN_IMPLEMENTACION_FASE_11.md`](PLAN_IMPLEMENTACION_FASE_11.md)) |
 | **Fase 12** | Navegación y Experiencia tipo Navegador Web | ✅ Completado | Historial Back/Forward (`Mouse 4/5`, `Alt+←/→`, Android `PopScope`), recarga contextual (`F5`/`Ctrl+R`), `Ctrl+F`, zoom, atajos web y *bfcache* sin efectos colaterales |
-| **Fase 13** | Integración con MIeL Histórico | ⏳ Planificado | Navegación en modo solo lectura de cuatrimestres anteriores (`mielhistorico.unlam.edu.ar`) desde un botón con selector de cuatrimestre en la barra lateral (ver [`PLAN_IMPLEMENTACION_FASE_13.md`](PLAN_IMPLEMENTACION_FASE_13.md)) |
+| **Fase 13** | Integración con MIeL Histórico | ✅ Completado | Navegación en modo solo lectura de cuatrimestres anteriores (`mielhistorico.unlam.edu.ar`) desde un botón con selector de cuatrimestre en la barra lateral (ver [`PLAN_IMPLEMENTACION_FASE_13.md`](PLAN_IMPLEMENTACION_FASE_13.md)) |
 
 > Ver el estado completo en [**STATUS.md**](STATUS.md#tabla-general-de-estado) y el detalle de cada tarea técnica a continuación.
 
@@ -261,7 +261,7 @@ Este documento describe en detalle las próximas fases planificadas para **Libre
 
 ---
 
-## Fase 13 — Integración con MIeL Histórico (`mielhistorico.unlam.edu.ar`) *(Estado: ⏳ Planificado)*
+## Fase 13 — Integración con MIeL Histórico (`mielhistorico.unlam.edu.ar`) *(Estado: ✅ Completado)*
 
 **Objetivo:** Permitir consultar y descargar material de cuatrimestres anteriores archivados en [`https://mielhistorico.unlam.edu.ar/`](https://mielhistorico.unlam.edu.ar/) directamente desde **LibreMIeL** mediante un botón con selector de cuatrimestre en la barra lateral, en modo **estrictamente solo lectura** y sin interferir con la cursada activa ni con `SyncEngine`.
 

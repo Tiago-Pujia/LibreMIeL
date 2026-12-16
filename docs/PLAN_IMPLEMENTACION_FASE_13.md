@@ -1,7 +1,7 @@
 # Plan de Implementación — Fase 13: Integración con MIeL Histórico (`mielhistorico.unlam.edu.ar`)
 
 *Última actualización: 16 de diciembre de 2026*  
-*Estado: ⏳ Planificado*
+*Estado: ✅ Completado*
 
 Este documento consolida el relevamiento técnico anonimizado de `https://mielhistorico.unlam.edu.ar/` y define la arquitectura, contratos HTTP, invariantes de seguridad y diseño de interfaz para incorporar **MIeL Histórico** dentro de **LibreMIeL** mediante un botón con selector de cuatrimestre en la barra lateral izquierda.
 
