@@ -17,11 +17,20 @@ import '../navigation/navigation_history_entry.dart';
 enum MensajeriaBoxKind { entrada, salida, borradores, favoritos }
 
 // --- Bfcache de sesión en memoria (Fase 12) ---
+const Duration _kSessionHtmlCacheTtl = Duration(seconds: 60);
+
 int _sessionBfCacheGeneration = -1;
-final LinkedHashMap<String, String> _sessionBfHtmlCache =
-    LinkedHashMap<String, String>();
+final LinkedHashMap<String, ({String html, DateTime cachedAt})>
+_sessionBfHtmlCache =
+    LinkedHashMap<String, ({String html, DateTime cachedAt})>();
 final Set<String> _forceLiveCacheKeys = <String>{};
 final Set<String> _bfCacheExpectedKeys = <String>{};
+
+/// Limpia el caché HTML en memoria de la sesión (por ejemplo tras una escritura
+/// o cuando la sincronización detecta novedades nuevas).
+void clearSessionHtmlCache() {
+  _sessionBfHtmlCache.clear();
+}
 
 /// Marca una o más claves para restauración garantizada desde el bfcache en memoria
 /// al retroceder o avanzar en el historial de navegación (Fase 12).
@@ -60,11 +69,13 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
   var offlineEnabled = false;
   var isAuthenticated = false;
   var maxCacheMb = 100;
+  var serverStatus = MielServerStatus.online;
   try {
     final session = ref.read(appSessionProvider);
     offlineEnabled = session.offlineModeEnabled;
     isAuthenticated = session.isAuthenticated;
     maxCacheMb = session.offlineCacheMaxMb;
+    serverStatus = session.serverStatus;
   } catch (_) {}
 
   final canUseOfflineCache = offlineEnabled && isAuthenticated;
@@ -81,14 +92,25 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
   }
 
   final isForceLive = cacheKey != null && _forceLiveCacheKeys.remove(cacheKey);
+  final now = DateTime.now();
 
   if (cacheKey != null && !isForceLive) {
     final isExpectedBf = _bfCacheExpectedKeys.remove(cacheKey);
-    final inMemoryHtml = _sessionBfHtmlCache[cacheKey];
-    if (inMemoryHtml != null && (isExpectedBf || canUseOfflineCache)) {
+    final inMemoryEntry = _sessionBfHtmlCache[cacheKey];
+    final isFreshInMemory =
+        inMemoryEntry != null &&
+        now.difference(inMemoryEntry.cachedAt) < _kSessionHtmlCacheTtl;
+    final isServerUnavailable = serverStatus != MielServerStatus.online;
+    if (inMemoryEntry != null &&
+        (isExpectedBf ||
+            isFreshInMemory ||
+            (canUseOfflineCache && isServerUnavailable))) {
       _sessionBfHtmlCache.remove(cacheKey);
-      _sessionBfHtmlCache[cacheKey] = inMemoryHtml;
-      return InteractiveHtmlFetchResult(html: inMemoryHtml, fromCache: true);
+      _sessionBfHtmlCache[cacheKey] = inMemoryEntry;
+      return InteractiveHtmlFetchResult(
+        html: inMemoryEntry.html,
+        fromCache: true,
+      );
     }
   }
 
@@ -104,7 +126,10 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
     final cached = await db.getOfflinePage(cacheKey);
     if (cached != null && cached.htmlContent.isNotEmpty) {
       _sessionBfHtmlCache.remove(cacheKey);
-      _sessionBfHtmlCache[cacheKey] = cached.htmlContent;
+      _sessionBfHtmlCache[cacheKey] = (
+        html: cached.htmlContent,
+        cachedAt: DateTime.now(),
+      );
       return InteractiveHtmlFetchResult(
         html: cached.htmlContent,
         fromCache: true,
@@ -113,14 +138,32 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
     return null;
   }
 
+  // Si ya sabemos que MIeL o el dispositivo está sin conexión y no es forceLive,
+  // servir inmediatamente desde SQLite en lugar de esperar el timeout de red.
+  if (!isForceLive &&
+      canUseOfflineCache &&
+      serverStatus != MielServerStatus.online) {
+    final cached = await tryReadOfflineCache();
+    if (cached != null) return cached;
+  }
+
   try {
     final reader = await ref.read(mielInteractiveReaderProvider.future);
-    var html = await fetcher(reader);
+    var html = await runWithMielRequestPriority(
+      MielRequestPriority.high,
+      () => fetcher(reader),
+    );
 
     if (isLikelyLoginRedirectHtml(html)) {
-      final recovered = await _recoverInteractiveSession(ref, reader);
+      final recovered = await runWithMielRequestPriority(
+        MielRequestPriority.high,
+        () => _recoverInteractiveSession(ref, reader),
+      );
       if (recovered) {
-        html = await fetcher(reader);
+        html = await runWithMielRequestPriority(
+          MielRequestPriority.high,
+          () => fetcher(reader),
+        );
       }
       if (isLikelyLoginRedirectHtml(html)) {
         throw const MielSessionExpiredException();
@@ -139,7 +182,7 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
         html.isNotEmpty &&
         !isLikelyLoginRedirectHtml(html)) {
       _sessionBfHtmlCache.remove(cacheKey);
-      _sessionBfHtmlCache[cacheKey] = html;
+      _sessionBfHtmlCache[cacheKey] = (html: html, cachedAt: DateTime.now());
       while (_sessionBfHtmlCache.length > 40) {
         _sessionBfHtmlCache.remove(_sessionBfHtmlCache.keys.first);
       }
@@ -263,13 +306,26 @@ Future<T> runMielWriteWithAuth<T>(
 
   final writer = await ref.read(mielWriterProvider.future);
   try {
-    return await action(writer);
+    final result = await runWithMielRequestPriority(
+      MielRequestPriority.high,
+      () => action(writer),
+    );
+    clearSessionHtmlCache();
+    return result;
   } on MielSessionExpiredException {
-    final ok = await ref
-        .read(appSessionProvider.notifier)
-        .ensureActiveSession(forceRelogin: true);
+    final ok = await runWithMielRequestPriority(
+      MielRequestPriority.high,
+      () => ref
+          .read(appSessionProvider.notifier)
+          .ensureActiveSession(forceRelogin: true),
+    );
     if (!ok) rethrow;
-    return action(writer);
+    final result = await runWithMielRequestPriority(
+      MielRequestPriority.high,
+      () => action(writer),
+    );
+    clearSessionHtmlCache();
+    return result;
   } catch (e) {
     if (e is DioException ||
         e is SocketException ||
@@ -291,18 +347,45 @@ Future<T> runMielWriteWithAuth<T>(
 /// con la lista real de destinatarios (`tutores`, `tutor`, `alumno`, `grupo`).
 final mensajeriaRedactarFormProvider = FutureProvider.autoDispose
     .family<ComposeMessageFormData, String>((ref, idComision) async {
+      final cacheKey = 'mensajeria:redactar:$idComision';
+      final isForceLive = _forceLiveCacheKeys.remove(cacheKey);
+      final cachedEntry = _sessionBfHtmlCache[cacheKey];
+      if (!isForceLive &&
+          cachedEntry != null &&
+          DateTime.now().difference(cachedEntry.cachedAt) <
+              const Duration(minutes: 5)) {
+        return parseMensajeriaRedactarHtml(cachedEntry.html, idComision);
+      }
+
       final writer = await ref.read(mielWriterProvider.future);
       try {
-        var html = await writer.fetchMensajeriaRedactarHtml(idComision);
+        var html = await runWithMielRequestPriority(
+          MielRequestPriority.high,
+          () => writer.fetchMensajeriaRedactarHtml(idComision),
+        );
         if (isLikelyLoginRedirectHtml(html)) {
           final reader = await ref.read(mielInteractiveReaderProvider.future);
-          if (await _recoverInteractiveSession(ref, reader)) {
-            html = await writer.fetchMensajeriaRedactarHtml(idComision);
+          final recovered = await runWithMielRequestPriority(
+            MielRequestPriority.high,
+            () => _recoverInteractiveSession(ref, reader),
+          );
+          if (recovered) {
+            html = await runWithMielRequestPriority(
+              MielRequestPriority.high,
+              () => writer.fetchMensajeriaRedactarHtml(idComision),
+            );
           }
         }
         if (isLikelyMielMaintenanceHtml(html)) {
           throw const HttpException(
             'MIeL devolvió página de mantenimiento o error HTTP',
+          );
+        }
+        if (html.isNotEmpty && !isLikelyLoginRedirectHtml(html)) {
+          _sessionBfHtmlCache.remove(cacheKey);
+          _sessionBfHtmlCache[cacheKey] = (
+            html: html,
+            cachedAt: DateTime.now(),
           );
         }
         return parseMensajeriaRedactarHtml(html, idComision);
@@ -734,24 +817,24 @@ void invalidateRouteProviders(
 
   final sId = entry.subjectId!;
 
+  void evict(String key) {
+    _sessionBfHtmlCache.remove(key);
+    if (forceLive) {
+      markForceLiveCacheKeys([key]);
+    }
+  }
+
   switch (entry.tool) {
     case MielToolKind.contenidos:
-      final key = 'contenidos:$sId';
-      if (forceLive) {
-        _sessionBfHtmlCache.remove(key);
-        markForceLiveCacheKeys([key]);
-      }
+      evict('contenidos:$sId');
       ref.invalidate(contenidosPageProvider(sId));
       break;
 
     case MielToolKind.portafolio:
       if (entry.portafolioPractice != null) {
-        final key =
-            'portafolio:entrega:$sId:${entry.portafolioPractice!.idPractica}';
-        if (forceLive) {
-          _sessionBfHtmlCache.remove(key);
-          markForceLiveCacheKeys([key]);
-        }
+        evict(
+          'portafolio:entregas:$sId:${entry.portafolioPractice!.idPractica}',
+        );
         ref.invalidate(
           portafolioEntregasDetalleProvider((
             idComision: sId,
@@ -761,38 +844,21 @@ void invalidateRouteProviders(
       } else {
         switch (entry.moduleSectionIndex) {
           case 1:
-            final key = 'portafolio:enviados:$sId';
-            if (forceLive) {
-              _sessionBfHtmlCache.remove(key);
-              markForceLiveCacheKeys([key]);
-            }
+            evict('portafolio:archivos:$sId');
             ref.invalidate(portafolioArchivosEnviadosProvider(sId));
             break;
           case 2:
-            final key = 'portafolio:grupos:$sId';
-            if (forceLive) {
-              _sessionBfHtmlCache.remove(key);
-              markForceLiveCacheKeys([key]);
-            }
+            evict('portafolio:grupos:$sId');
             ref.invalidate(portafolioGruposProvider(sId));
             break;
           case 3:
-            final keyNotas = 'portafolio:notas:$sId';
-            final keyComp = 'portafolio:competencias:$sId';
-            if (forceLive) {
-              _sessionBfHtmlCache.remove(keyNotas);
-              _sessionBfHtmlCache.remove(keyComp);
-              markForceLiveCacheKeys([keyNotas, keyComp]);
-            }
+            evict('portafolio:notas:$sId');
+            evict('portafolio:competencias:$sId');
             ref.invalidate(portafolioNotasProvider(sId));
             ref.invalidate(portafolioCompetenciasProvider(sId));
             break;
           default:
-            final key = 'portafolio:practicas:$sId';
-            if (forceLive) {
-              _sessionBfHtmlCache.remove(key);
-              markForceLiveCacheKeys([key]);
-            }
+            evict('portafolio:practicas:$sId');
             ref.invalidate(portafolioPracticasProvider(sId));
             break;
         }
@@ -802,11 +868,7 @@ void invalidateRouteProviders(
     case MielToolKind.mensajeria:
       if (entry.mensajeriaState.selectedMessage != null) {
         final msg = entry.mensajeriaState.selectedMessage!;
-        final key = 'mensajeria:detalle:${msg.idComision}:${msg.idMensaje}';
-        if (forceLive) {
-          _sessionBfHtmlCache.remove(key);
-          markForceLiveCacheKeys([key]);
-        }
+        evict('mensajeria:detalle:${msg.idComision}:${msg.idMensaje}');
         ref.invalidate(
           mensajeriaDetalleProvider((
             idComision: msg.idComision,
@@ -817,18 +879,10 @@ void invalidateRouteProviders(
         );
       } else if (entry.mensajeriaState.inlineComposeMode ||
           entry.moduleSectionIndex == 0) {
-        final key = 'mensajeria:redactar:$sId';
-        if (forceLive) {
-          _sessionBfHtmlCache.remove(key);
-          markForceLiveCacheKeys([key]);
-        }
+        evict('mensajeria:redactar:$sId');
         ref.invalidate(mensajeriaRedactarFormProvider(sId));
       } else if (entry.mensajeriaState.unifiedCrossSubjectMode) {
-        final key = 'mensajeria:unified:${entry.mensajeriaState.page}';
-        if (forceLive) {
-          _sessionBfHtmlCache.remove(key);
-          markForceLiveCacheKeys([key]);
-        }
+        clearSessionHtmlCache();
         ref.invalidate(mensajeriaUnifiedInboxProvider);
       } else {
         final boxKind = switch (entry.moduleSectionIndex) {
@@ -837,12 +891,7 @@ void invalidateRouteProviders(
           4 => MensajeriaBoxKind.favoritos,
           _ => MensajeriaBoxKind.entrada,
         };
-        final key =
-            'mensajeria:${boxKind.name}:$sId:${entry.mensajeriaState.page}';
-        if (forceLive) {
-          _sessionBfHtmlCache.remove(key);
-          markForceLiveCacheKeys([key]);
-        }
+        evict('mensajeria:${boxKind.name}:$sId:p${entry.mensajeriaState.page}');
         ref.invalidate(
           mensajeriaBandejaProvider((
             idComision: sId,
@@ -855,11 +904,7 @@ void invalidateRouteProviders(
 
     case MielToolKind.foro:
       if (entry.foroTopicId != null) {
-        final key = 'foro:mensajes:$sId:${entry.foroTopicId}';
-        if (forceLive) {
-          _sessionBfHtmlCache.remove(key);
-          markForceLiveCacheKeys([key]);
-        }
+        evict('foro:mensajes:$sId:${entry.foroTopicId}');
         ref.invalidate(
           foroMensajesProvider((
             idComision: sId,
@@ -868,40 +913,24 @@ void invalidateRouteProviders(
           )),
         );
       } else {
-        final key = 'foro:temas:$sId';
-        if (forceLive) {
-          _sessionBfHtmlCache.remove(key);
-          markForceLiveCacheKeys([key]);
-        }
+        evict('foro:temas:$sId');
         ref.invalidate(foroTemasProvider(sId));
       }
       break;
 
     case MielToolKind.evaluacion:
-      final key = 'evaluacion:$sId';
-      if (forceLive) {
-        _sessionBfHtmlCache.remove(key);
-        markForceLiveCacheKeys([key]);
-      }
+      evict('evaluaciones:$sId');
       ref.invalidate(evaluacionesListProvider(sId));
       break;
 
     case MielToolKind.encuestas:
-      final key = 'encuestas:$sId';
-      if (forceLive) {
-        _sessionBfHtmlCache.remove(key);
-        markForceLiveCacheKeys([key]);
-      }
+      evict('encuestas:$sId');
       ref.invalidate(encuestasListProvider(sId));
       break;
 
     case MielToolKind.autoguia:
     case MielToolKind.chat:
-      final key = 'autoguia:$sId';
-      if (forceLive) {
-        _sessionBfHtmlCache.remove(key);
-        markForceLiveCacheKeys([key]);
-      }
+      evict('autoguia:$sId');
       ref.invalidate(autoguiaListProvider(sId));
       break;
   }

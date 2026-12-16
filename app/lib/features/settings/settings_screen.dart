@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/models/miel_models.dart';
+import '../../core/network/miel_client.dart';
 import '../../core/parsers/miel_perfil_parser.dart';
 import '../../core/theme/miel_theme.dart';
 import '../../platform/android_widget_service.dart';
@@ -142,9 +143,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final reader = await ref
           .read(mielInteractiveReaderProvider.future)
           .timeout(const Duration(seconds: 4));
-      final rawHtml = await reader.fetchPerfilHtml().timeout(
-        const Duration(seconds: 6),
-      );
+      final rawHtml = await runWithMielRequestPriority(
+        MielRequestPriority.high,
+        () => reader.fetchPerfilHtml(),
+      ).timeout(const Duration(seconds: 6));
       final profile = parsePerfilHtml(rawHtml);
 
       if (!mounted) return;

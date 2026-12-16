@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -16,6 +17,33 @@ import 'miel_upload_helpers.dart';
 
 export '../parsers/text_normalizer.dart' show kMielBaseUrl;
 export 'miel_upload_helpers.dart';
+
+/// Prioridad en la cola secuencial de peticiones hacia MIeL.
+///
+/// Mantiene el acceso estrictamente secuencial (respetando la carga de los
+/// servidores de UNLaM), pero permite que la navegación interactiva y escrituras
+/// del usuario (`high`) se ejecuten antes que avatares/imágenes (`normal`) y
+/// sincronizaciones o precargas en segundo plano (`low`).
+enum MielRequestPriority { high, normal, low }
+
+const Object _mielRequestPriorityZoneKey = #libremiel_miel_request_priority;
+
+/// Ejecuta [action] etiquetando las peticiones HTTP a MIeL con [priority].
+Future<T> runWithMielRequestPriority<T>(
+  MielRequestPriority priority,
+  Future<T> Function() action,
+) {
+  return runZoned(
+    action,
+    zoneValues: <Object?, Object?>{_mielRequestPriorityZoneKey: priority},
+  );
+}
+
+MielRequestPriority _currentZoneRequestPriority(MielRequestPriority fallback) {
+  final value = Zone.current[_mielRequestPriorityZoneKey];
+  if (value is MielRequestPriority) return value;
+  return fallback;
+}
 
 /// Excepción lanzada cuando MIeL devuelve la pantalla de login por sesión vencida
 /// durante una operación interactiva o de escritura.
@@ -289,18 +317,67 @@ class DioMielClient implements MielInteractiveReader, MielWriter {
   final int maxRetries;
   final Duration initialBackoff;
 
-  Future<void> _serialQueue = Future<void>.value();
+  final ListQueue<Future<void> Function()> _highPriorityQueue =
+      ListQueue<Future<void> Function()>();
+  final ListQueue<Future<void> Function()> _normalPriorityQueue =
+      ListQueue<Future<void> Function()>();
+  final ListQueue<Future<void> Function()> _lowPriorityQueue =
+      ListQueue<Future<void> Function()>();
+  bool _isDrainingQueue = false;
 
-  Future<T> _enqueue<T>(Future<T> Function() action) {
+  Future<T> _enqueue<T>(
+    Future<T> Function() action, {
+    MielRequestPriority defaultPriority = MielRequestPriority.normal,
+  }) {
+    final priority = _currentZoneRequestPriority(defaultPriority);
     final completer = Completer<T>();
-    _serialQueue = _serialQueue.then((_) async {
+
+    Future<void> runItem() async {
       try {
         completer.complete(await action());
       } catch (err, st) {
         completer.completeError(err, st);
       }
-    });
+    }
+
+    switch (priority) {
+      case MielRequestPriority.high:
+        _highPriorityQueue.addLast(runItem);
+      case MielRequestPriority.normal:
+        _normalPriorityQueue.addLast(runItem);
+      case MielRequestPriority.low:
+        _lowPriorityQueue.addLast(runItem);
+    }
+
+    if (!_isDrainingQueue) {
+      unawaited(_drainQueue());
+    }
     return completer.future;
+  }
+
+  Future<void> _drainQueue() async {
+    if (_isDrainingQueue) return;
+    _isDrainingQueue = true;
+    try {
+      while (true) {
+        final next = _highPriorityQueue.isNotEmpty
+            ? _highPriorityQueue.removeFirst()
+            : _normalPriorityQueue.isNotEmpty
+            ? _normalPriorityQueue.removeFirst()
+            : _lowPriorityQueue.isNotEmpty
+            ? _lowPriorityQueue.removeFirst()
+            : null;
+        if (next == null) break;
+        await next();
+      }
+    } finally {
+      _isDrainingQueue = false;
+      if (_highPriorityQueue.isNotEmpty ||
+          _normalPriorityQueue.isNotEmpty ||
+          _lowPriorityQueue.isNotEmpty) {
+        unawaited(_drainQueue());
+      }
+    }
   }
 
   Future<Response<T>> _requestWithBackoff<T>(

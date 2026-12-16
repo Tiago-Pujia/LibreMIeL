@@ -22,6 +22,7 @@ import '../core/network/miel_server_status_classifier.dart';
 import '../core/storage/offline_media_service.dart';
 import '../core/sync/offline_prefetcher.dart';
 import '../core/theme/miel_theme.dart';
+import '../features/modules/module_providers.dart' show clearSessionHtmlCache;
 import '../features/navigation/draft_dirty_registry.dart';
 import '../features/navigation/navigation_history_controller.dart';
 import '../platform/updater/updater_controller.dart';
@@ -528,13 +529,15 @@ class AppSessionController extends Notifier<AppSessionState> {
   Future<void> _keepSessionAlive() async {
     if (!state.isAuthenticated || state.authPausedReason != null) return;
     try {
-      final client = await ref.read(mielClientProvider.future);
-      if (await client.isLogged()) {
-        await client.refreshSession();
-        reportServerStatus(MielServerStatus.online);
-      } else {
-        await ensureActiveSession(forceRelogin: true);
-      }
+      await runWithMielRequestPriority(MielRequestPriority.low, () async {
+        final client = await ref.read(mielClientProvider.future);
+        if (await client.isLogged()) {
+          await client.refreshSession();
+          reportServerStatus(MielServerStatus.online);
+        } else {
+          await ensureActiveSession(forceRelogin: true);
+        }
+      });
     } catch (e) {
       // Error de red transitorio: nunca desloguear; reportar estado y reintentar con backoff.
       reportServerStatus(classifyMielNetworkError(e));
@@ -710,6 +713,7 @@ class AppSessionController extends Notifier<AppSessionState> {
       }
 
       if (!summary1.isBaseline && allNotifs.isNotEmpty) {
+        clearSessionHtmlCache();
         await notifService.showBatch(allNotifs);
       }
       if (isCancelled()) return;
@@ -1195,7 +1199,10 @@ final courseDetailsProvider = FutureProvider.autoDispose
 
       try {
         final client = await ref.read(mielClientProvider.future);
-        final html = await client.fetchCursoDetallesHtml(idComision);
+        final html = await runWithMielRequestPriority(
+          MielRequestPriority.high,
+          () => client.fetchCursoDetallesHtml(idComision),
+        );
         if (isLikelyLoginRedirectHtml(html) ||
             isLikelyMielMaintenanceHtml(html)) {
           throw const HttpException(

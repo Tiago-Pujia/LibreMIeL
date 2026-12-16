@@ -69,6 +69,21 @@ class SyncEngine {
     required CredentialsLoader loadCredentials,
     bool ignoreAuthPause = false,
     bool Function()? isCancelled,
+  }) {
+    return runWithMielRequestPriority(
+      MielRequestPriority.low,
+      () => _runCycle1Impl(
+        loadCredentials: loadCredentials,
+        ignoreAuthPause: ignoreAuthPause,
+        isCancelled: isCancelled,
+      ),
+    );
+  }
+
+  Future<SyncRunSummary> _runCycle1Impl({
+    required CredentialsLoader loadCredentials,
+    bool ignoreAuthPause = false,
+    bool Function()? isCancelled,
   }) async {
     bool cancelled() => isCancelled?.call() ?? false;
     final now = _now();
@@ -340,6 +355,21 @@ class SyncEngine {
   /// Ciclo 2 (secundario, cada 30–60 min): módulos sin badge en `/principal/interno/`
   /// (Portafolio y, opcionalmente, Evaluaciones).
   Future<SyncRunSummary> runCycle2({
+    required CredentialsLoader loadCredentials,
+    bool ignoreAuthPause = false,
+    bool Function()? isCancelled,
+  }) {
+    return runWithMielRequestPriority(
+      MielRequestPriority.low,
+      () => _runCycle2Impl(
+        loadCredentials: loadCredentials,
+        ignoreAuthPause: ignoreAuthPause,
+        isCancelled: isCancelled,
+      ),
+    );
+  }
+
+  Future<SyncRunSummary> _runCycle2Impl({
     required CredentialsLoader loadCredentials,
     bool ignoreAuthPause = false,
     bool Function()? isCancelled,

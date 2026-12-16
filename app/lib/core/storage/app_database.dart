@@ -889,12 +889,11 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<int> getOfflineCacheTotalBytes() async {
-    final rows = await select(offlinePageCache).get();
-    var total = 0;
-    for (final r in rows) {
-      total += r.sizeBytes.toInt();
-    }
-    return total;
+    final sumExpr = offlinePageCache.sizeBytes.sum();
+    final row = await (selectOnly(
+      offlinePageCache,
+    )..addColumns([sumExpr])).getSingle();
+    return row.read(sumExpr)?.toInt() ?? 0;
   }
 
   Future<void> clearOfflineCache() async {
@@ -910,16 +909,24 @@ class AppDatabase extends _$AppDatabase {
     var total = await getOfflineCacheTotalBytes();
     if (total <= maxBytes) return;
 
-    final entries = await (select(
-      offlinePageCache,
-    )..orderBy([(t) => OrderingTerm.asc(t.lastAccessedAt)])).get();
+    final entries =
+        await (selectOnly(offlinePageCache)
+              ..addColumns([
+                offlinePageCache.cacheKey,
+                offlinePageCache.sizeBytes,
+              ])
+              ..orderBy([OrderingTerm.asc(offlinePageCache.lastAccessedAt)]))
+            .get();
 
-    for (final entry in entries) {
+    for (final row in entries) {
       if (total <= maxBytes) break;
+      final key = row.read(offlinePageCache.cacheKey);
+      final size = row.read(offlinePageCache.sizeBytes)?.toInt() ?? 0;
+      if (key == null) continue;
       await (delete(
         offlinePageCache,
-      )..where((t) => t.cacheKey.equals(entry.cacheKey))).go();
-      total -= entry.sizeBytes.toInt();
+      )..where((t) => t.cacheKey.equals(key))).go();
+      total -= size;
     }
   }
 
