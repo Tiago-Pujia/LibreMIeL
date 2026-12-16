@@ -97,6 +97,15 @@ class MainActivity : FlutterActivity() {
                 "openAppNotificationSettings" -> {
                     result.success(openNotificationSettings())
                 }
+                "openLocalFile" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val mimeType = call.argument<String>("mimeType") ?: "application/octet-stream"
+                    if (filePath.isNullOrEmpty()) {
+                        result.success(false)
+                    } else {
+                        result.success(openLocalFileWithProvider(filePath, mimeType))
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -136,6 +145,26 @@ class MainActivity : FlutterActivity() {
             }
         )
         return launchFirstResolvableIntent(candidates)
+    }
+
+    private fun openLocalFileWithProvider(filePath: String, mimeType: String): Boolean {
+        return try {
+            val file = File(filePath)
+            if (!file.exists()) return false
+            val contentUri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                file
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun launchFirstResolvableIntent(intents: List<Intent>): Boolean {

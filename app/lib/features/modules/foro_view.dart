@@ -1146,6 +1146,7 @@ class _ForoViewState extends ConsumerState<ForoView> {
                       ref,
                       url: file.downloadUrl,
                       fallbackFileName: file.fileName,
+                      fileType: file.fileType,
                     ),
                   ),
                 ],

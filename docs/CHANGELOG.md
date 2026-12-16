@@ -8,6 +8,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ## [Unreleased]
 
 ### Added
+- **Apertura directa de PDFs y consignas según sistema operativo (`file_download_service.dart`, `module_state_views.dart`, `contenidos_view.dart`, `mensajeria_view.dart`, `portafolio_view.dart`, `foro_view.dart`, `MainActivity.kt`):**
+  - Al hacer clic en un PDF en Contenidos, Mensajería, Portafolio o Foros (así como en consignas y devoluciones de Portafolio), ahora se ofrece elegir entre **Abrir** directamente con el visor nativo del sistema operativo (`xdg-open` en Linux, `start` en Windows, `open` en macOS, `Intent.ACTION_VIEW` vía `FileProvider` en Android) usando caché temporal sin ensuciar `Descargas`, o **Descargar archivo** de forma permanente en `Descargas/LibreMIeL`.
 - **Mensajería — Selección rápida de todos los alumnos (sin docentes):**
   - Se incorporó el botón check **Todos los alumnos** (`Sin docentes (N)`) junto a **Todos los tutores** en el redactor de Mensajería (`mensajeria_composer.dart`), seleccionando a todos los compañeros con un clic y excluyendo a docentes/tutores, con chip compacto de resumen y documentación en `README.md` y sitio web de presentación (`packaging/web/index.html`).
 

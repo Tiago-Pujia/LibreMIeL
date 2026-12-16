@@ -13,6 +13,7 @@ import '../../../core/network/miel_client.dart';
 import '../../../core/network/miel_server_status_classifier.dart';
 import '../../../core/theme/libremiel_brand.dart';
 import '../../../core/theme/miel_theme.dart';
+import '../../../platform/file_download_service.dart';
 import '../module_providers.dart';
 
 /// Encabezado `h1` Light (`30px`, `FontWeight.w300`) fiel a los módulos de MIeL.
@@ -732,16 +733,319 @@ SnackBar _buildMielDownloadSnackBar({
   );
 }
 
-/// Descarga un archivo autenticado desde MIeL mostrando una notificación flotante
-/// oscura con cierre automático garantizado y botón manual de cierre (`✕`).
+/// Acción elegida por el usuario al hacer clic en un archivo PDF.
+enum MielPdfClickAction { openNow, download }
+
+/// Muestra un selector limpio adaptado al sistema operativo para elegir entre
+/// abrir un PDF directamente con el visor nativo o descargarlo en `Descargas`.
+Future<MielPdfClickAction?> showMielPdfActionChooser(
+  BuildContext context, {
+  required String fileName,
+  required String osOpenDescription,
+  bool isPdf = true,
+  bool hasLocalCopy = false,
+}) {
+  final isCompact = MediaQuery.sizeOf(context).width < 520;
+  final content = _MielPdfActionChooserContent(
+    fileName: fileName,
+    osOpenDescription: osOpenDescription,
+    isPdf: isPdf,
+    hasLocalCopy: hasLocalCopy,
+    isSheet: isCompact,
+  );
+
+  if (isCompact) {
+    return showModalBottomSheet<MielPdfClickAction>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (_) => content,
+    );
+  }
+
+  return showDialog<MielPdfClickAction>(
+    context: context,
+    builder: (_) => Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 430),
+        child: content,
+      ),
+    ),
+  );
+}
+
+class _MielPdfActionChooserContent extends StatelessWidget {
+  const _MielPdfActionChooserContent({
+    required this.fileName,
+    required this.osOpenDescription,
+    required this.isPdf,
+    required this.hasLocalCopy,
+    required this.isSheet,
+  });
+
+  final String fileName;
+  final String osOpenDescription;
+  final bool isPdf;
+  final bool hasLocalCopy;
+  final bool isSheet;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MielPalette.of(context);
+    final openSubtitle = hasLocalCopy
+        ? '$osOpenDescription usando tu copia local.'
+        : '$osOpenDescription sin guardarlo en Descargas.';
+    final badgeBg = isPdf
+        ? const Color(0xFFD32F2F).withValues(alpha: 0.14)
+        : palette.primary.withValues(alpha: 0.14);
+    final badgeIcon = isPdf
+        ? Icons.picture_as_pdf_rounded
+        : Icons.description_outlined;
+    final badgeColor = isPdf ? const Color(0xFFE53935) : palette.linkAccent;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.cardBackground,
+        borderRadius: isSheet
+            ? const BorderRadius.vertical(top: Radius.circular(14))
+            : BorderRadius.circular(8),
+        border: Border.all(color: palette.cardBorder),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 10, 12),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Icon(badgeIcon, size: 20, color: badgeColor),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          fileName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          isPdf
+                              ? '¿Qué querés hacer con este PDF?'
+                              : '¿Qué querés hacer con este archivo?',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.close, size: 19, color: palette.textMuted),
+                    tooltip: 'Cerrar',
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: palette.divider),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _PdfActionOptionTile(
+                    icon: Icons.open_in_new_rounded,
+                    title: isPdf ? 'Abrir PDF' : 'Abrir archivo',
+                    subtitle: openSubtitle,
+                    highlight: true,
+                    palette: palette,
+                    onTap: () =>
+                        Navigator.of(context).pop(MielPdfClickAction.openNow),
+                  ),
+                  const SizedBox(height: 10),
+                  _PdfActionOptionTile(
+                    icon: Icons.download_rounded,
+                    title: 'Descargar archivo',
+                    subtitle:
+                        'Guarda una copia permanente en Descargas/LibreMIeL.',
+                    highlight: false,
+                    palette: palette,
+                    onTap: () =>
+                        Navigator.of(context).pop(MielPdfClickAction.download),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PdfActionOptionTile extends StatelessWidget {
+  const _PdfActionOptionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.highlight,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool highlight;
+  final MielPalette palette;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: highlight
+          ? palette.primary.withValues(alpha: 0.12)
+          : palette.inputBackground,
+      borderRadius: BorderRadius.circular(6),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        hoverColor: highlight
+            ? palette.primary.withValues(alpha: 0.18)
+            : palette.cardHover,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: highlight
+                  ? palette.primary.withValues(alpha: 0.5)
+                  : palette.cardBorder,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 21,
+                color: highlight ? palette.linkAccent : palette.textSecondary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, size: 18, color: palette.textMuted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Descarga (o abre con el visor nativo del sistema operativo si es PDF) un
+/// archivo autenticado desde MIeL mostrando una notificación flotante oscura
+/// con cierre automático garantizado y botón manual de cierre (`✕`).
 Future<void> triggerMielFileDownload(
   BuildContext context,
   WidgetRef ref, {
   required String url,
   String? fallbackFileName,
+  String? fileType,
+  bool allowPdfOpenPrompt = true,
+  bool promptOpenChoice = false,
+  String? existingLocalPath,
   VoidCallback? onDownloaded,
   FutureOr<void> Function(DownloadedFileResult result)? onDownloadedResult,
 }) async {
+  final downloadService = ref.read(fileDownloadServiceProvider);
+  final label = (fallbackFileName != null && fallbackFileName.trim().isNotEmpty)
+      ? fallbackFileName.trim()
+      : 'archivo';
+
+  final isPdf = FileDownloadService.isPdfFile(
+    fileType: fileType,
+    fileName: fallbackFileName,
+    url: url,
+  );
+  final hasExistingCopy =
+      existingLocalPath != null &&
+      existingLocalPath.isNotEmpty &&
+      File(existingLocalPath).existsSync();
+
+  final shouldPromptOpen =
+      downloadService.supportsSystemFileOpen &&
+      (promptOpenChoice || (allowPdfOpenPrompt && isPdf));
+
+  var openDirectly = false;
+  if (shouldPromptOpen) {
+    final action = await showMielPdfActionChooser(
+      context,
+      fileName: label,
+      osOpenDescription: downloadService.currentOsOpenDescription,
+      isPdf: isPdf,
+      hasLocalCopy: hasExistingCopy,
+    );
+    if (action == null) return;
+    if (!context.mounted) return;
+    openDirectly = action == MielPdfClickAction.openNow;
+  }
+
+  // Si eligió "Abrir" y ya existe una copia local en disco, abrirla directo sin red.
+  if (openDirectly && hasExistingCopy) {
+    final opened = await downloadService.openDownloadedFile(
+      existingLocalPath,
+      mimeType: isPdf ? 'application/pdf' : null,
+    );
+    if (context.mounted) {
+      showMielStatusToast(
+        context,
+        message: opened ? 'Abriendo $label…' : 'No se encontró una aplicación del sistema para abrir este archivo.',
+        isError: !opened,
+      );
+    }
+    return;
+  }
+
   try {
     final status = ref.read(appSessionProvider).serverStatus;
     if (status != MielServerStatus.online) {
@@ -757,9 +1061,6 @@ Future<void> triggerMielFileDownload(
   } catch (_) {}
 
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final label = (fallbackFileName != null && fallbackFileName.trim().isNotEmpty)
-      ? fallbackFileName.trim()
-      : 'archivo';
 
   messenger?.clearSnackBars();
   final progressCtrl = messenger?.showSnackBar(
@@ -772,41 +1073,77 @@ Future<void> triggerMielFileDownload(
           color: Color(0xFF4DB6AC),
         ),
       ),
-      message: 'Descargando $label…',
+      message: openDirectly ? 'Abriendo $label…' : 'Descargando $label…',
       onClose: () => messenger.clearSnackBars(),
     ),
   );
 
   try {
     final reader = await ref.read(mielInteractiveReaderProvider.future);
-    final downloadService = ref.read(fileDownloadServiceProvider);
-    DownloadedFileResult result;
-    try {
-      result = await downloadService.downloadFromMiel(
-        reader: reader,
-        urlOrPath: url,
-        fallbackFileName: fallbackFileName,
-      );
-    } on MielSessionExpiredException {
-      final ok = await ref
-          .read(appSessionProvider.notifier)
-          .ensureActiveSession(forceRelogin: true);
-      if (!ok) rethrow;
-      result = await downloadService.downloadFromMiel(
+
+    Future<DownloadedFileResult> runFetch() {
+      if (openDirectly) {
+        return downloadService.downloadForPreview(
+          reader: reader,
+          urlOrPath: url,
+          fallbackFileName: fallbackFileName,
+        );
+      }
+      return downloadService.downloadFromMiel(
         reader: reader,
         urlOrPath: url,
         fallbackFileName: fallbackFileName,
       );
     }
 
+    DownloadedFileResult result;
+    try {
+      result = await runFetch();
+    } on MielSessionExpiredException {
+      final ok = await ref
+          .read(appSessionProvider.notifier)
+          .ensureActiveSession(forceRelogin: true);
+      if (!ok) rethrow;
+      result = await runFetch();
+    }
+
     onDownloaded?.call();
-    if (onDownloadedResult != null) {
+    if (!openDirectly && onDownloadedResult != null) {
       await onDownloadedResult(result);
     }
     try {
       progressCtrl?.close();
     } catch (_) {}
     messenger?.clearSnackBars();
+
+    if (openDirectly) {
+      final opened = await downloadService.openDownloadedFile(
+        result.filePath,
+        mimeType: isPdf ? 'application/pdf' : null,
+      );
+      if (messenger != null) {
+        final doneCtrl = messenger.showSnackBar(
+          _buildMielDownloadSnackBar(
+            leading: Icon(
+              opened ? Icons.open_in_new_rounded : Icons.error_outline,
+              size: 19,
+              color: opened ? const Color(0xFF4DB6AC) : const Color(0xFFEF5350),
+            ),
+            borderColor: opened
+                ? const Color(0xFF4DB6AC)
+                : const Color(0xFFEF5350),
+            message: opened ? 'Abierto: ${result.fileName}' : 'No se encontró una aplicación del sistema para abrir el archivo.',
+            onClose: messenger.clearSnackBars,
+          ),
+        );
+        Timer(const Duration(seconds: 4), () {
+          try {
+            doneCtrl.close();
+          } catch (_) {}
+        });
+      }
+      return;
+    }
 
     if (messenger != null) {
       final doneCtrl = messenger.showSnackBar(

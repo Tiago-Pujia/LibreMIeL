@@ -1648,7 +1648,12 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
                                 size: 22,
                               ),
                               Text(
-                                'Descargar archivo:',
+                                att.fileType.toLowerCase() == 'pdf' ||
+                                        att.fileName.toLowerCase().endsWith(
+                                          '.pdf',
+                                        )
+                                    ? 'Archivo adjunto:'
+                                    : 'Descargar archivo:',
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   color: palette.textPrimary,
@@ -1662,6 +1667,7 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
                                   ref,
                                   url: att.downloadUrl,
                                   fallbackFileName: att.fileName,
+                                  fileType: att.fileType,
                                 ),
                               ),
                             ],

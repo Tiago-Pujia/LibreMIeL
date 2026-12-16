@@ -256,6 +256,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                               ref,
                               url: p.promptDownloadUrl,
                               fallbackFileName: p.title,
+                              promptOpenChoice: true,
                             );
                           } else {
                             _setSelectedPractice(p);
@@ -386,6 +387,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                         ref,
                         url: p.promptDownloadUrl,
                         fallbackFileName: p.title,
+                        promptOpenChoice: true,
                       );
                     } else {
                       _setSelectedPractice(p);
@@ -458,6 +460,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                           ref,
                           url: p.promptDownloadUrl,
                           fallbackFileName: p.title,
+                          promptOpenChoice: true,
                         ),
                       ),
                   ],
@@ -540,6 +543,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                   ref,
                   url: practice.promptDownloadUrl,
                   fallbackFileName: practice.title,
+                  promptOpenChoice: true,
                 ),
               ),
             ],
@@ -1485,6 +1489,7 @@ class _PortafolioViewState extends ConsumerState<PortafolioView> {
                             ref,
                             url: c.downloadUrl,
                             fallbackFileName: c.title,
+                            promptOpenChoice: true,
                           ),
                         ),
                       ),

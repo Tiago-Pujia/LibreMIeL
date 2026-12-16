@@ -9,6 +9,7 @@ import '../../core/parsers/text_normalizer.dart';
 import '../../core/storage/app_database.dart';
 import '../../core/theme/libremiel_brand.dart';
 import '../../core/theme/miel_theme.dart';
+import '../../platform/file_download_service.dart';
 import '../navigation/miel_context_menu.dart';
 import 'module_providers.dart';
 import 'widgets/miel_file_icon.dart';
@@ -534,13 +535,28 @@ class _ContenidosViewState extends ConsumerState<ContenidosView> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 6,
                   children: [
-                    Text(
-                      item.title,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: palette.textPrimary,
+                    if (item.url.isNotEmpty)
+                      MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          onTap: () => _handleContentItemAction(context, item),
+                          child: Text(
+                            item.title,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      Text(
+                        item.title,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: palette.textPrimary,
+                        ),
                       ),
-                    ),
                     if (item.description.isNotEmpty)
                       Tooltip(
                         message: isDescExpanded
@@ -637,6 +653,14 @@ class _ContenidosViewState extends ConsumerState<ContenidosView> {
                     ? (isDownloaded
                           ? 'Abrir enlace externo (ya visitado)'
                           : 'Abrir enlace externo')
+                    : FileDownloadService.isPdfFile(
+                        fileType: item.fileType,
+                        fileName: item.title,
+                        url: item.url,
+                      )
+                    ? (isDownloaded
+                          ? 'Abrir o descargar PDF (ya descargado)'
+                          : 'Abrir o descargar PDF')
                     : (isDownloaded
                           ? 'Descargar archivo (ya descargado)'
                           : 'Descargar archivo'),
@@ -746,6 +770,8 @@ class _ContenidosViewState extends ConsumerState<ContenidosView> {
       ref,
       url: item.url,
       fallbackFileName: item.title,
+      fileType: item.fileType,
+      existingLocalPath: hasLocalFile ? localRec.localPath : null,
       onDownloaded: () {
         if (mounted) {
           setState(() => _locallyDownloadedIds.add(item.idElemento));
