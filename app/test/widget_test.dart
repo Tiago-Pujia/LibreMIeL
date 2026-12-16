@@ -487,6 +487,96 @@ void main() {
   );
 
   testWidgets(
+    'HomeShell en móvil angosto (360×800) dentro de un módulo separa breadcrumbs sin desbordar botones',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+
+      await db.upsertSubjectFromInterno(
+        const MielSubjectBadgeSummary(
+          idComision: '117968',
+          name: 'Gestión Aplicada al Desarrollo de Software',
+          subjectCode: '3655',
+          commissionCode: '01-2900',
+          roleLabel: 'Alumno/a',
+          isHidden: false,
+          hasContenidos: true,
+          hasAutoguia: false,
+          hasPortafolio: true,
+          hasMensajeria: true,
+          hasForo: true,
+          hasChat: false,
+          hasEvaluacion: false,
+        ),
+        DateTime(2026, 12, 16),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            contenidosPageProvider.overrideWith(
+              (ref, id) async => ContentPageData(
+                idComision: id,
+                sections: const [],
+                allItems: const [],
+              ),
+            ),
+            appSessionProvider.overrideWith(
+              () => _TestSessionController(
+                const AppSessionState(
+                  isChecking: false,
+                  isAuthenticated: true,
+                  showBrowserNavControls: true,
+                  studentName: 'ESTUDIANTE, DEMO',
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: buildMielDarkTheme(),
+            home: const HomeShell(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Abrir el módulo Contenidos de la materia con nombre largo.
+      await tester.tap(find.text('Contenidos').first);
+      await tester.pumpAndSettle();
+
+      // Los breadcrumbs de materia y herramienta deben quedar completamente dentro del ancho (360px).
+      final subjectCrumb = find.text(
+        'Gestión Aplicada al Desarrollo de Software (01-2900)',
+      );
+      final toolCrumb = find.text('Contenidos');
+      expect(subjectCrumb, findsOneWidget);
+      expect(toolCrumb, findsOneWidget);
+      expect(tester.getTopRight(toolCrumb).dx, lessThanOrEqualTo(360.0));
+
+      // Y la sub-barra de breadcrumbs debe estar debajo de los botones de navegación,
+      // manteniendo visibles los botones de tema, perfil y cerrar sesión dentro de 360px.
+      final homeIcon = find.byIcon(Icons.home);
+      final logoutIcon = find.byIcon(Icons.logout);
+      expect(homeIcon, findsOneWidget);
+      expect(logoutIcon, findsOneWidget);
+      expect(tester.getTopRight(logoutIcon).dx, lessThanOrEqualTo(360.0));
+      expect(
+        tester.getTopLeft(subjectCrumb).dy,
+        greaterThan(tester.getBottomLeft(homeIcon).dy),
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
     'LibreMielMark renderiza el logo de UNLaM a la izquierda del logo de LibreMIeL',
     (tester) async {
       await tester.pumpWidget(

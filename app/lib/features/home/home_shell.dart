@@ -867,105 +867,209 @@ class _MielDoubleHeader extends StatelessWidget {
           ),
         ),
 
-        // Fila 2: Barra verde esmeralda #menu-principal (40px) con sombra w3-card-2
-        Container(
-          height: 40,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: palette.primary,
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x29000000),
-                blurRadius: 4,
-                offset: Offset(0, 2),
-              ),
-            ],
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Row(
-            children: [
-              // Izquierda: menú móvil + home + breadcrumbs / "Menú principal"
-              if (!hasDesktopSidebar)
-                _NavIconAction(
-                  tooltip: 'Menú lateral',
-                  icon: Icons.menu,
-                  onTap: onOpenDrawer,
-                ),
-              if (session.showBrowserNavControls) ...[
-                _NavIconAction(
-                  tooltip: canGoBack
-                      ? 'Atrás (Alt+← / Mouse 4)'
-                      : 'Atrás (deshabilitado)',
-                  icon: Icons.arrow_back,
-                  onTap: canGoBack ? onGoBack : null,
-                ),
-                _NavIconAction(
-                  tooltip: canGoForward
-                      ? 'Adelante (Alt+→ / Mouse 5)'
-                      : 'Adelante (deshabilitado)',
-                  icon: Icons.arrow_forward,
-                  onTap: canGoForward ? onGoForward : null,
-                ),
-                _NavIconAction(
-                  tooltip: 'Recargar (F5 / Ctrl+R) [Shift = bypass caché]',
-                  icon: Icons.refresh,
-                  onTap: () => onReload(forceLive: false),
-                ),
-              ],
-              _NavIconAction(
-                tooltip: 'Menú principal (Materias activas)',
-                icon: Icons.home,
-                onTap: onGoHome,
-              ),
-              if (section == BrowserShellSection.module &&
-                  activeSubject != null) ...[
-                _SubjectBreadcrumbDropdown(
-                  activeSubject: activeSubject!,
-                  subjects: subjects,
-                  maxWidth: isMobileHeader ? 150 : 280,
-                  onSelected: onSelectSubject,
-                ),
-                _ToolBreadcrumbDropdown(
-                  activeTool: activeTool,
-                  availableTools: activeSubject!.enabledTools,
-                  onSelected: onSelectTool,
-                ),
-              ] else if (!isMobileHeader) ...[
-                _NavTextAction(
-                  label: switch (section) {
-                    BrowserShellSection.home => 'Menú principal',
-                    BrowserShellSection.novedades => 'Notificaciones',
-                    BrowserShellSection.ajustes => 'Menú principal',
-                    BrowserShellSection.respaldo => 'Respaldo offline',
-                    BrowserShellSection.module => 'Menú principal',
-                  },
-                  onTap: onGoHome,
-                ),
-              ],
+        // Fila 2: Barra verde esmeralda #menu-principal con soporte responsivo
+        // (en móvil/angosto separa los breadcrumbs de materia y módulo en una
+        // sub-barra dedicada para evitar desbordes y mantener visibles los
+        // controles de navegación y cuenta).
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final barWidth = constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : MediaQuery.sizeOf(context).width;
+            final showModuleBreadcrumbs =
+                section == BrowserShellSection.module && activeSubject != null;
+            final stackModuleBreadcrumbs =
+                showModuleBreadcrumbs && (isMobileHeader || barWidth < 720);
 
-              const Spacer(),
+            final leftButtonCount =
+                (!hasDesktopSidebar ? 1 : 0) +
+                (session.showBrowserNavControls ? 3 : 0) +
+                1; // home
+            final rightButtonCount = 1 + (isMobileHeader ? 2 : 0);
+            final totalIconButtons = leftButtonCount + rightButtonCount;
+            final horizontalPad = barWidth < 340 ? 4.0 : 6.0;
+            final iconWidth =
+                (stackModuleBreadcrumbs || !showModuleBreadcrumbs) &&
+                    totalIconButtons > 0
+                ? ((barWidth - horizontalPad * 2) / totalIconButtons).clamp(
+                    28.0,
+                    40.0,
+                  )
+                : 40.0;
+            final iconSize = iconWidth < 34 ? 18.0 : 21.0;
 
-              // Derecha: Contraste claro/oscuro (+ Usuario/Salir en móvil)
-              _NavIconAction(
-                tooltip: 'Cambiar modo claro / oscuro',
-                icon: Icons.brightness_4,
-                onTap: onToggleTheme,
+            return Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: palette.primary,
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x29000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 2),
+                  ),
+                ],
               ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 40,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+                      child: Row(
+                        children: [
+                          // Izquierda: menú móvil + navegación + home + breadcrumbs (escritorio)
+                          if (!hasDesktopSidebar)
+                            _NavIconAction(
+                              tooltip: 'Menú lateral',
+                              icon: Icons.menu,
+                              width: iconWidth,
+                              iconSize: iconSize,
+                              onTap: onOpenDrawer,
+                            ),
+                          if (session.showBrowserNavControls) ...[
+                            _NavIconAction(
+                              tooltip: canGoBack
+                                  ? 'Atrás (Alt+← / Mouse 4)'
+                                  : 'Atrás (deshabilitado)',
+                              icon: Icons.arrow_back,
+                              width: iconWidth,
+                              iconSize: iconSize,
+                              onTap: canGoBack ? onGoBack : null,
+                            ),
+                            _NavIconAction(
+                              tooltip: canGoForward
+                                  ? 'Adelante (Alt+→ / Mouse 5)'
+                                  : 'Adelante (deshabilitado)',
+                              icon: Icons.arrow_forward,
+                              width: iconWidth,
+                              iconSize: iconSize,
+                              onTap: canGoForward ? onGoForward : null,
+                            ),
+                            _NavIconAction(
+                              tooltip: 'Recargar (F5 / Ctrl+R) [Shift = bypass caché]',
+                              icon: Icons.refresh,
+                              width: iconWidth,
+                              iconSize: iconSize,
+                              onTap: () => onReload(forceLive: false),
+                            ),
+                          ],
+                          _NavIconAction(
+                            tooltip: 'Menú principal (Materias activas)',
+                            icon: Icons.home,
+                            width: iconWidth,
+                            iconSize: iconSize,
+                            onTap: onGoHome,
+                          ),
+                          Expanded(
+                            child: Row(
+                              children: [
+                                if (showModuleBreadcrumbs &&
+                                    !stackModuleBreadcrumbs) ...[
+                                  Flexible(
+                                    child: _SubjectBreadcrumbDropdown(
+                                      activeSubject: activeSubject!,
+                                      subjects: subjects,
+                                      maxWidth: 280,
+                                      onSelected: onSelectSubject,
+                                    ),
+                                  ),
+                                  _ToolBreadcrumbDropdown(
+                                    activeTool: activeTool,
+                                    availableTools: activeSubject!.enabledTools,
+                                    onSelected: onSelectTool,
+                                  ),
+                                ] else if (!showModuleBreadcrumbs &&
+                                    !isMobileHeader) ...[
+                                  _NavTextAction(
+                                    label: switch (section) {
+                                      BrowserShellSection.home =>
+                                        'Menú principal',
+                                      BrowserShellSection.novedades =>
+                                        'Notificaciones',
+                                      BrowserShellSection.ajustes =>
+                                        'Menú principal',
+                                      BrowserShellSection.respaldo =>
+                                        'Respaldo offline',
+                                      BrowserShellSection.module =>
+                                        'Menú principal',
+                                    },
+                                    onTap: onGoHome,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
 
-              if (isMobileHeader) ...[
-                _NavIconAction(
-                  tooltip: 'Mi perfil',
-                  icon: Icons.person,
-                  onTap: onOpenProfile,
-                ),
-                _NavIconAction(
-                  tooltip: 'Cerrar sesión',
-                  icon: Icons.logout,
-                  onTap: onLogout,
-                ),
-              ],
-            ],
-          ),
+                          // Derecha: Contraste claro/oscuro (+ Usuario/Salir en móvil)
+                          _NavIconAction(
+                            tooltip: 'Cambiar modo claro / oscuro',
+                            icon: Icons.brightness_4,
+                            width: iconWidth,
+                            iconSize: iconSize,
+                            onTap: onToggleTheme,
+                          ),
+
+                          if (isMobileHeader) ...[
+                            _NavIconAction(
+                              tooltip: 'Mi perfil',
+                              icon: Icons.person,
+                              width: iconWidth,
+                              iconSize: iconSize,
+                              onTap: onOpenProfile,
+                            ),
+                            _NavIconAction(
+                              tooltip: 'Cerrar sesión',
+                              icon: Icons.logout,
+                              width: iconWidth,
+                              iconSize: iconSize,
+                              onTap: onLogout,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (stackModuleBreadcrumbs)
+                    Container(
+                      height: 36,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.14),
+                        border: const Border(
+                          top: BorderSide(color: Colors.white12, width: 1),
+                        ),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _SubjectBreadcrumbDropdown(
+                              activeSubject: activeSubject!,
+                              subjects: subjects,
+                              height: 36,
+                              onSelected: onSelectSubject,
+                            ),
+                          ),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: (barWidth * 0.44).clamp(108.0, 180.0),
+                            ),
+                            child: _ToolBreadcrumbDropdown(
+                              activeTool: activeTool,
+                              availableTools: activeSubject!.enabledTools,
+                              height: 36,
+                              onSelected: onSelectTool,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
         ),
         if (session.isSyncing)
           LinearProgressIndicator(
@@ -1188,11 +1292,19 @@ class _HoverableGreenNavTileState extends State<_HoverableGreenNavTile> {
 }
 
 class _NavIconAction extends StatelessWidget {
-  const _NavIconAction({required this.tooltip, required this.icon, this.onTap});
+  const _NavIconAction({
+    required this.tooltip,
+    required this.icon,
+    this.onTap,
+    this.width = 40,
+    this.iconSize = 21,
+  });
 
   final String tooltip;
   final IconData icon;
   final VoidCallback? onTap;
+  final double width;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -1201,10 +1313,10 @@ class _NavIconAction extends StatelessWidget {
       onTap: onTap,
       child: SizedBox(
         height: 40,
-        width: 40,
+        width: width,
         child: Icon(
           icon,
-          size: 21,
+          size: iconSize,
           color: onTap != null ? Colors.white : Colors.white38,
         ),
       ),
@@ -1243,13 +1355,15 @@ class _SubjectBreadcrumbDropdown extends StatelessWidget {
   const _SubjectBreadcrumbDropdown({
     required this.activeSubject,
     required this.subjects,
-    required this.maxWidth,
     required this.onSelected,
+    this.maxWidth,
+    this.height = 40,
   });
 
   final Subject activeSubject;
   final List<Subject> subjects;
-  final double maxWidth;
+  final double? maxWidth;
+  final double height;
   final ValueChanged<Subject> onSelected;
 
   @override
@@ -1258,11 +1372,42 @@ class _SubjectBreadcrumbDropdown extends StatelessWidget {
     final activeList = subjects.where((s) => !s.isEffectivelyHidden).toList();
     final itemsList = activeList.isNotEmpty ? activeList : subjects;
 
+    Widget trigger = SizedBox(
+      height: height,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                activeSubject.breadcrumbLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.left,
+                style: const TextStyle(color: Colors.white, fontSize: 13.5),
+              ),
+            ),
+            const SizedBox(width: 2),
+            const Icon(Icons.arrow_drop_down, size: 20, color: Colors.white),
+          ],
+        ),
+      ),
+    );
+
+    if (maxWidth != null) {
+      trigger = ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth!),
+        child: trigger,
+      );
+    }
+
     return _HoverableGreenNavTile(
       child: PopupMenuButton<String>(
         tooltip: 'Cambiar de materia',
         color: palette.dropdownBackground,
-        offset: const Offset(0, 40),
+        offset: Offset(0, height),
         onSelected: (id) {
           final found = itemsList.where((s) => s.idComision == id).firstOrNull;
           if (found != null) onSelected(found);
@@ -1283,39 +1428,7 @@ class _SubjectBreadcrumbDropdown extends StatelessWidget {
               ),
             ),
         ],
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxWidth),
-          child: SizedBox(
-            height: 40,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Flexible(
-                    child: Text(
-                      activeSubject.breadcrumbLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.left,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  const Icon(
-                    Icons.arrow_drop_down,
-                    size: 20,
-                    color: Colors.white,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+        child: trigger,
       ),
     );
   }
@@ -1326,10 +1439,12 @@ class _ToolBreadcrumbDropdown extends StatelessWidget {
     required this.activeTool,
     required this.availableTools,
     required this.onSelected,
+    this.height = 40,
   });
 
   final MielToolKind activeTool;
   final List<MielToolKind> availableTools;
+  final double height;
   final ValueChanged<MielToolKind> onSelected;
 
   @override
@@ -1341,7 +1456,7 @@ class _ToolBreadcrumbDropdown extends StatelessWidget {
       child: PopupMenuButton<MielToolKind>(
         tooltip: 'Cambiar de herramienta',
         color: palette.dropdownBackground,
-        offset: const Offset(0, 40),
+        offset: Offset(0, height),
         onSelected: onSelected,
         itemBuilder: (_) => [
           for (final t in options)
@@ -1366,15 +1481,19 @@ class _ToolBreadcrumbDropdown extends StatelessWidget {
             ),
         ],
         child: Container(
-          height: 40,
+          height: height,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           alignment: Alignment.center,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                activeTool.fullLabel,
-                style: const TextStyle(color: Colors.white, fontSize: 13.5),
+              Flexible(
+                child: Text(
+                  activeTool.fullLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                ),
               ),
               const SizedBox(width: 2),
               const Icon(Icons.arrow_drop_down, size: 20, color: Colors.white),
