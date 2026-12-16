@@ -25,6 +25,8 @@ class ContenidosView extends ConsumerStatefulWidget {
     this.inPageFindQuery = '',
     this.searchFocusNode,
     this.findFocusTick = 0,
+    this.readOnly = false,
+    this.baseUrl = kMielBaseUrl,
   });
 
   final Subject subject;
@@ -33,6 +35,8 @@ class ContenidosView extends ConsumerStatefulWidget {
   final String inPageFindQuery;
   final FocusNode? searchFocusNode;
   final int findFocusTick;
+  final bool readOnly;
+  final String baseUrl;
 
   @override
   ConsumerState<ContenidosView> createState() => _ContenidosViewState();
@@ -106,7 +110,7 @@ class _ContenidosViewState extends ConsumerState<ContenidosView> {
   Widget _buildArchivosSection(BuildContext context, bool isCompact) {
     final palette = MielPalette.of(context);
     final idComision = widget.subject.idComision;
-    final webUrl = '$kMielBaseUrl/contenido/archivos/comision/$idComision';
+    final webUrl = '${widget.baseUrl}/contenido/archivos/comision/$idComision';
     final pageAsync = ref.watch(contenidosPageProvider(idComision));
 
     return Column(
@@ -114,7 +118,7 @@ class _ContenidosViewState extends ConsumerState<ContenidosView> {
       children: [
         MielModuleHeader(
           title: 'Archivos',
-          badgeCount: widget.subject.lastContenidosBadge,
+          badgeCount: widget.readOnly ? 0 : widget.subject.lastContenidosBadge,
         ),
         const SizedBox(height: 14),
 
@@ -701,7 +705,8 @@ class _ContenidosViewState extends ConsumerState<ContenidosView> {
     if (item.url.isEmpty) return;
 
     final serverStatus = ref.read(appSessionProvider).serverStatus;
-    final isOffline = serverStatus != MielServerStatus.online;
+    final isOffline =
+        !widget.readOnly && serverStatus != MielServerStatus.online;
 
     if (item.isExternal) {
       if (serverStatus == MielServerStatus.deviceOffline) {
@@ -714,7 +719,7 @@ class _ContenidosViewState extends ConsumerState<ContenidosView> {
       }
       setState(() => _locallyDownloadedIds.add(item.idElemento));
       await openMielExternalUrl(item.url);
-      if (!isOffline) {
+      if (!isOffline && !widget.readOnly) {
         try {
           final reader = await ref.read(mielInteractiveReaderProvider.future);
           await reader.markExternalContentDownloaded(
@@ -729,8 +734,12 @@ class _ContenidosViewState extends ConsumerState<ContenidosView> {
     // Integración con Fase 4 (DownloadedResources): si hay copia local en disco y estamos offline, abrirla directo
     final db = ref.read(databaseProvider);
     final downloadService = ref.read(fileDownloadServiceProvider);
+    final historicoTermId = extractHistoricoTermIdFromUrl(widget.baseUrl);
+    final resourceScopeId = historicoTermId != null
+        ? 'historico:$historicoTermId:${item.idComision}'
+        : item.idComision;
     final localRec = await db.getDownloadedResource(
-      idComision: item.idComision,
+      idComision: resourceScopeId,
       module: 'contenidos',
       resourceId: item.idElemento,
     );
@@ -778,7 +787,7 @@ class _ContenidosViewState extends ConsumerState<ContenidosView> {
       onDownloadedResult: (result) async {
         try {
           await db.recordDownloadedResource(
-            idComision: item.idComision,
+            idComision: resourceScopeId,
             module: 'contenidos',
             resourceId: item.idElemento,
             title: item.title.isNotEmpty ? item.title : result.fileName,

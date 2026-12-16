@@ -14,6 +14,7 @@ import '../../../core/network/miel_server_status_classifier.dart';
 import '../../../core/theme/libremiel_brand.dart';
 import '../../../core/theme/miel_theme.dart';
 import '../../../platform/file_download_service.dart';
+import '../../historico/historico_providers.dart';
 import '../module_providers.dart';
 
 /// Encabezado `h1` Light (`30px`, `FontWeight.w300`) fiel a los módulos de MIeL.
@@ -1085,19 +1086,29 @@ Future<void> triggerMielFileDownload(
     return;
   }
 
-  try {
-    final status = ref.read(appSessionProvider).serverStatus;
-    if (status != MielServerStatus.online) {
-      showMielStatusToast(
-        context,
-        message: status == MielServerStatus.mielDown
-            ? 'No se puede descargar: los servidores de MIeL no responden en este momento.'
-            : 'No se puede descargar: no tenés conexión a internet.',
-        isError: true,
-      );
-      return;
-    }
-  } catch (_) {}
+  String? historicoTermId = extractHistoricoTermIdFromUrl(url);
+  if (historicoTermId == null) {
+    try {
+      historicoTermId = ref.read(activeHistoricoTermIdProvider);
+    } catch (_) {}
+  }
+  final isHistorical = historicoTermId != null && historicoTermId.isNotEmpty;
+
+  if (!isHistorical) {
+    try {
+      final status = ref.read(appSessionProvider).serverStatus;
+      if (status != MielServerStatus.online) {
+        showMielStatusToast(
+          context,
+          message: status == MielServerStatus.mielDown
+              ? 'No se puede descargar: los servidores de MIeL no responden en este momento.'
+              : 'No se puede descargar: no tenés conexión a internet.',
+          isError: true,
+        );
+        return;
+      }
+    } catch (_) {}
+  }
 
   final messenger = ScaffoldMessenger.maybeOf(context);
 
@@ -1118,7 +1129,11 @@ Future<void> triggerMielFileDownload(
   );
 
   try {
-    final reader = await ref.read(mielInteractiveReaderProvider.future);
+    final MielInteractiveReader reader = isHistorical
+        ? ref
+              .read(historicoSessionsProvider.notifier)
+              .readerForTermId(historicoTermId)
+        : await ref.read(mielInteractiveReaderProvider.future);
 
     Future<DownloadedFileResult> runFetch() {
       if (openDirectly) {
@@ -1139,9 +1154,25 @@ Future<void> triggerMielFileDownload(
     try {
       result = await runFetch();
     } on MielSessionExpiredException {
-      final ok = await ref
-          .read(appSessionProvider.notifier)
-          .ensureActiveSession(forceRelogin: true);
+      final bool ok;
+      if (isHistorical) {
+        final activeTerm =
+            ref.read(activeHistoricoTermProvider) ??
+            MielHistoricalTerm(
+              termId: historicoTermId,
+              label: historicoTermId,
+              shortLabel: historicoTermId,
+              groupTitle: 'MIeL Histórico',
+              baseUrl: '$kMielHistoricoBaseUrl/$historicoTermId',
+            );
+        ok = await ref
+            .read(historicoSessionsProvider.notifier)
+            .recoverSessionIfNeeded(activeTerm);
+      } else {
+        ok = await ref
+            .read(appSessionProvider.notifier)
+            .ensureActiveSession(forceRelogin: true);
+      }
       if (!ok) rethrow;
       result = await runFetch();
     }
@@ -1272,7 +1303,7 @@ Future<void> triggerMielFileDownload(
         e is HandshakeException ||
         e is TlsException ||
         e is HttpException;
-    if (isNetErr) {
+    if (isNetErr && !isHistorical) {
       try {
         ref
             .read(appSessionProvider.notifier)

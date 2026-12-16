@@ -18,6 +18,9 @@ import '../../platform/android_widget_service.dart';
 import '../../platform/notification_service.dart';
 import '../../platform/updater/updater_controller.dart';
 import '../feed/feed_screen.dart';
+import '../historico/historico_home_view.dart';
+import '../historico/historico_providers.dart';
+import '../historico/historico_widgets.dart';
 import '../modules/module_providers.dart';
 import '../modules/module_reader_host.dart';
 import '../modules/module_sections.dart';
@@ -334,8 +337,35 @@ class _HomeShellState extends ConsumerState<HomeShell>
     _navigateTo(const NavigationHistoryEntry.ajustes());
   }
 
-  void _goRespaldo({String? initialSubjectId}) {
-    _navigateTo(NavigationHistoryEntry.respaldo(subjectId: initialSubjectId));
+  void _goRespaldo({String? initialSubjectId, String? historicoTermId}) {
+    _navigateTo(
+      NavigationHistoryEntry.respaldo(
+        subjectId: initialSubjectId,
+        historicoTermId: historicoTermId,
+      ),
+    );
+  }
+
+  void _goHistoricoTerm(MielHistoricalTerm term) {
+    _navigateTo(NavigationHistoryEntry.historico(termId: term.termId));
+    unawaited(ref.read(historicoSessionsProvider.notifier).loadTerm(term));
+  }
+
+  Future<void> _openHistoricoSelector() async {
+    _closeDrawerIfOpen();
+    final activeTerm = ref.read(activeHistoricoTermProvider);
+    final result = await showHistoricoTermSelector(
+      context,
+      activeTermId: activeTerm?.termId,
+    );
+    if (!mounted || result == null) return;
+    if (result.returnToCurrent) {
+      _goHome();
+      return;
+    }
+    if (result.term != null) {
+      _goHistoricoTerm(result.term!);
+    }
   }
 
   void _openUserProfile(AppSessionState session, List<Subject> subjects) {
@@ -348,6 +378,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
     String? foroTopicId,
     PortfolioPractice? portafolioPractice,
     MensajeriaViewRouteState? mensajeriaState,
+    String? historicoTermId,
   }) {
     _moduleSectionNavTick++;
     _navigateTo(
@@ -358,6 +389,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
         foroTopicId: tool == MielToolKind.foro ? foroTopicId : null,
         portafolioPractice: portafolioPractice,
         mensajeriaState: mensajeriaState ?? const MensajeriaViewRouteState(),
+        historicoTermId: historicoTermId,
       ),
     );
   }
@@ -422,6 +454,13 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final historyState = ref.watch(navigationHistoryProvider);
     final currentEntry = historyState.current;
     final findState = ref.watch(browserFindProvider);
+    final activeHistoricoTerm = ref.watch(activeHistoricoTermProvider);
+    final activeHistoricoState = activeHistoricoTerm != null
+        ? ref.watch(historicoTermStateProvider(activeHistoricoTerm.termId))
+        : null;
+    final effectiveSubjects = currentEntry.isHistorical
+        ? (activeHistoricoState?.subjects ?? const <Subject>[])
+        : subjects;
 
     final width = MediaQuery.sizeOf(context).width;
     final hasDesktopSidebar = width > 992;
@@ -430,7 +469,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
     Subject? activeSubject;
     if (currentEntry.section == BrowserShellSection.module &&
         currentEntry.subjectId != null) {
-      activeSubject = subjects
+      activeSubject = effectiveSubjects
           .where((s) => s.idComision == currentEntry.subjectId)
           .firstOrNull;
     }
@@ -438,7 +477,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final effectiveSection =
         (currentEntry.section == BrowserShellSection.module &&
             activeSubject == null)
-        ? BrowserShellSection.home
+        ? (currentEntry.isHistorical
+              ? BrowserShellSection.historico
+              : BrowserShellSection.home)
         : currentEntry.section;
 
     final activeTool = currentEntry.tool;
@@ -451,9 +492,12 @@ class _HomeShellState extends ConsumerState<HomeShell>
       activeTool: activeTool,
       activeModuleSectionIndex: activeModuleSectionIndex,
       activeForoTopicId: activeForoTopicId,
+      activeHistoricoTerm: activeHistoricoTerm,
       unreadAlertsCount: unreadCount,
+      openWebUrl: currentEntry.canonicalMielUrl(),
       onSelectNovedades: _goNovedades,
       onSelectAjustes: _goAjustes,
+      onOpenHistoricoSelector: _openHistoricoSelector,
       onSelectModuleSection: _selectModuleSection,
       onSelectForoTopic: (topicId) {
         _navigateTo(
@@ -465,7 +509,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
         );
       },
       onOpenBulkDownload: () {
-        _goRespaldo(initialSubjectId: activeSubject?.idComision);
+        _goRespaldo(
+          initialSubjectId: activeSubject?.idComision,
+          historicoTermId: activeHistoricoTerm?.termId,
+        );
       },
       onOpenExternal: _openExternal,
     );
@@ -474,6 +521,26 @@ class _HomeShellState extends ConsumerState<HomeShell>
       BrowserShellSection.home => MielHomeView(
         onOpenModule: _openModule,
         onOpenNotifications: _goNovedades,
+        scrollController: _contentScrollController,
+        inPageFindQuery: findState.query,
+      ),
+      BrowserShellSection.historico => HistoricoHomeView(
+        term:
+            activeHistoricoTerm ??
+            MielHistoricalTerm(
+              termId: currentEntry.historicoTermId ?? '1C2026',
+              label: currentEntry.historicoTermId ?? 'MIeL Histórico',
+              shortLabel: currentEntry.historicoTermId ?? 'MIeL Histórico',
+              groupTitle: 'MIeL Histórico',
+              baseUrl: currentEntry.effectiveBaseUrl,
+            ),
+        onOpenModule: (subject, tool) => _openModule(
+          subject,
+          tool,
+          historicoTermId:
+              activeHistoricoTerm?.termId ?? currentEntry.historicoTermId,
+        ),
+        onChangeTerm: _openHistoricoSelector,
         scrollController: _contentScrollController,
         inPageFindQuery: findState.query,
       ),
@@ -489,6 +556,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
       ),
       BrowserShellSection.respaldo => BulkDownloadScreen(
         initialSubjectId: currentEntry.subjectId,
+        historicoTermId: currentEntry.historicoTermId,
         scrollController: _contentScrollController,
       ),
       BrowserShellSection.module => ModuleReaderHost(
@@ -526,6 +594,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
         inPageFindQuery: findState.query,
         nativeSearchFocusNode: _nativeSearchFocusNode,
         findFocusTick: _findFocusTick,
+        readOnly: currentEntry.isHistorical,
+        baseUrl: currentEntry.effectiveBaseUrl,
       ),
     };
 
@@ -577,14 +647,18 @@ class _HomeShellState extends ConsumerState<HomeShell>
               hasDesktopSidebar: hasDesktopSidebar,
               section: effectiveSection,
               session: session,
-              subjects: subjects,
+              subjects: effectiveSubjects,
               activeSubject: activeSubject,
               activeTool: activeTool,
+              activeHistoricoTerm: activeHistoricoTerm,
               unreadAlertsCount: unreadCount,
               canGoBack: historyState.canGoBack,
               canGoForward: historyState.canGoForward,
               onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
               onGoHome: _goHome,
+              onGoHistoricoHome: activeHistoricoTerm != null
+                  ? () => _goHistoricoTerm(activeHistoricoTerm)
+                  : null,
               onGoNovedades: _goNovedades,
               onGoBack: _goBack,
               onGoForward: _goForward,
@@ -598,11 +672,19 @@ class _HomeShellState extends ConsumerState<HomeShell>
                     : (tools.isNotEmpty
                           ? tools.first
                           : MielToolKind.contenidos);
-                _openModule(subject, nextTool);
+                _openModule(
+                  subject,
+                  nextTool,
+                  historicoTermId: activeHistoricoTerm?.termId,
+                );
               },
               onSelectTool: (tool) {
                 if (activeSubject != null) {
-                  _openModule(activeSubject, tool);
+                  _openModule(
+                    activeSubject,
+                    tool,
+                    historicoTermId: activeHistoricoTerm?.termId,
+                  );
                 }
               },
               onToggleTheme: () => ref
@@ -612,6 +694,13 @@ class _HomeShellState extends ConsumerState<HomeShell>
             ),
 
             const MielStatusBanner(),
+
+            if (activeHistoricoTerm != null)
+              HistoricoContextBanner(
+                term: activeHistoricoTerm,
+                onChangeTerm: _openHistoricoSelector,
+                onReturnToCurrentMiel: _goHome,
+              ),
 
             if (session.authPausedReason != null)
               Container(
@@ -758,11 +847,13 @@ class _MielDoubleHeader extends StatelessWidget {
     required this.subjects,
     required this.activeSubject,
     required this.activeTool,
+    required this.activeHistoricoTerm,
     required this.unreadAlertsCount,
     required this.canGoBack,
     required this.canGoForward,
     required this.onOpenDrawer,
     required this.onGoHome,
+    required this.onGoHistoricoHome,
     required this.onGoNovedades,
     required this.onGoBack,
     required this.onGoForward,
@@ -781,11 +872,13 @@ class _MielDoubleHeader extends StatelessWidget {
   final List<Subject> subjects;
   final Subject? activeSubject;
   final MielToolKind activeTool;
+  final MielHistoricalTerm? activeHistoricoTerm;
   final int unreadAlertsCount;
   final bool canGoBack;
   final bool canGoForward;
   final VoidCallback onOpenDrawer;
   final VoidCallback onGoHome;
+  final VoidCallback? onGoHistoricoHome;
   final VoidCallback onGoNovedades;
   final VoidCallback onGoBack;
   final VoidCallback onGoForward;
@@ -986,16 +1079,29 @@ class _MielDoubleHeader extends StatelessWidget {
                                     label: switch (section) {
                                       BrowserShellSection.home =>
                                         'Menú principal',
+                                      BrowserShellSection.historico =>
+                                        activeHistoricoTerm != null
+                                            ? 'MIeL Histórico · ${activeHistoricoTerm!.displayShortLabel}'
+                                            : 'MIeL Histórico',
                                       BrowserShellSection.novedades =>
                                         'Notificaciones',
                                       BrowserShellSection.ajustes =>
                                         'Menú principal',
                                       BrowserShellSection.respaldo =>
-                                        'Respaldo offline',
+                                        activeHistoricoTerm != null
+                                            ? 'Respaldo · ${activeHistoricoTerm!.displayShortLabel}'
+                                            : 'Respaldo offline',
                                       BrowserShellSection.module =>
                                         'Menú principal',
                                     },
-                                    onTap: onGoHome,
+                                    onTap:
+                                        (section ==
+                                                    BrowserShellSection
+                                                        .historico ||
+                                                activeHistoricoTerm != null) &&
+                                            onGoHistoricoHome != null
+                                        ? onGoHistoricoHome!
+                                        : onGoHome,
                                   ),
                                 ],
                               ],
@@ -1513,9 +1619,12 @@ class _MielSidebar extends ConsumerWidget {
     required this.activeTool,
     required this.activeModuleSectionIndex,
     required this.activeForoTopicId,
+    required this.activeHistoricoTerm,
     required this.unreadAlertsCount,
+    required this.openWebUrl,
     required this.onSelectNovedades,
     required this.onSelectAjustes,
+    required this.onOpenHistoricoSelector,
     required this.onSelectModuleSection,
     required this.onSelectForoTopic,
     required this.onOpenBulkDownload,
@@ -1527,9 +1636,12 @@ class _MielSidebar extends ConsumerWidget {
   final MielToolKind activeTool;
   final int activeModuleSectionIndex;
   final String? activeForoTopicId;
+  final MielHistoricalTerm? activeHistoricoTerm;
   final int unreadAlertsCount;
+  final String openWebUrl;
   final VoidCallback onSelectNovedades;
   final VoidCallback onSelectAjustes;
+  final VoidCallback onOpenHistoricoSelector;
   final VoidCallback onOpenBulkDownload;
   final ValueChanged<int> onSelectModuleSection;
   final ValueChanged<String?> onSelectForoTopic;
@@ -1538,18 +1650,20 @@ class _MielSidebar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = MielPalette.of(context);
+    final isHistorical = activeHistoricoTerm != null;
     final isInModule =
         section == BrowserShellSection.module && activeSubject != null;
 
     final moduleItems = isInModule ? mielSectionsForTool(activeTool) : const [];
 
-    // En Foros, listar los temas abiertos de la materia (en vivo o desde caché local)
+    // En Foros, listar los temas abiertos de la materia (en vivo; desde caché SQLite solo en MIeL actual)
     final liveForoTopics = isInModule && activeTool == MielToolKind.foro
         ? (ref.watch(foroTemasProvider(activeSubject!.idComision)).value ??
               const <ForumTopicSummary>[])
         : const <ForumTopicSummary>[];
     final cachedForoTopics =
-        (isInModule &&
+        (!isHistorical &&
+            isInModule &&
             activeTool == MielToolKind.foro &&
             liveForoTopics.isEmpty)
         ? (ref
@@ -1574,14 +1688,18 @@ class _MielSidebar extends ConsumerWidget {
                 _SidebarHeading(title: activeTool.fullLabel, palette: palette),
                 const SizedBox(height: 6),
                 for (var i = 0; i < moduleItems.length; i++)
-                  _SidebarItem(
-                    icon: moduleItems[i].icon,
-                    label: moduleItems[i].label,
-                    selected:
-                        i == activeModuleSectionIndex &&
-                        activeForoTopicId == null,
-                    onTap: () => onSelectModuleSection(i),
-                  ),
+                  if (!isHistorical ||
+                      !(activeTool == MielToolKind.mensajeria &&
+                          (moduleItems[i].id == 'nuevo' ||
+                              moduleItems[i].id == 'borradores')))
+                    _SidebarItem(
+                      icon: moduleItems[i].icon,
+                      label: moduleItems[i].label,
+                      selected:
+                          i == activeModuleSectionIndex &&
+                          activeForoTopicId == null,
+                      onTap: () => onSelectModuleSection(i),
+                    ),
                 if (liveForoTopics.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   for (final topic in liveForoTopics)
@@ -1631,11 +1749,22 @@ class _MielSidebar extends ConsumerWidget {
                 selected: section == BrowserShellSection.respaldo,
                 onTap: onOpenBulkDownload,
               ),
+              _SidebarItem(
+                icon: Icons.history_edu_outlined,
+                label: 'MIeL Histórico',
+                selected:
+                    section == BrowserShellSection.historico ||
+                    (isHistorical && section == BrowserShellSection.module),
+                onTap: onOpenHistoricoSelector,
+              ),
             ],
           ),
         ),
         Divider(color: palette.divider, height: 1),
-        _SidebarFooterLinks(onOpenExternal: onOpenExternal),
+        _SidebarFooterLinks(
+          openWebUrl: openWebUrl,
+          onOpenExternal: onOpenExternal,
+        ),
       ],
     );
   }
@@ -1646,8 +1775,12 @@ const String _kLibreMielWebsiteUrl = 'https://tiago-pujia.github.io/LibreMIeL/';
 const String _kLibreMielReportIssuesUrl = 'https://wa.me/5491135201875';
 
 class _SidebarFooterLinks extends StatelessWidget {
-  const _SidebarFooterLinks({required this.onOpenExternal});
+  const _SidebarFooterLinks({
+    required this.openWebUrl,
+    required this.onOpenExternal,
+  });
 
+  final String openWebUrl;
   final ValueChanged<String> onOpenExternal;
 
   @override
@@ -1661,7 +1794,11 @@ class _SidebarFooterLinks extends StatelessWidget {
             icon: Icons.open_in_new,
             label: 'Abrir MIeL web',
             selected: false,
-            onTap: () => onOpenExternal('$kMielBaseUrl/principal/interno/'),
+            onTap: () => onOpenExternal(
+              openWebUrl.isNotEmpty
+                  ? openWebUrl
+                  : '$kMielBaseUrl/principal/interno/',
+            ),
           ),
           _SidebarItem(
             icon: Icons.language,

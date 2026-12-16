@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/miel_models.dart';
+import '../../core/parsers/text_normalizer.dart' show kMielBaseUrl;
 import '../../core/storage/app_database.dart';
 import '../navigation/navigation_history_entry.dart';
 import 'contenidos_view.dart';
@@ -30,6 +31,8 @@ class ModuleReaderHost extends StatelessWidget {
     this.inPageFindQuery = '',
     this.nativeSearchFocusNode,
     this.findFocusTick = 0,
+    this.readOnly = false,
+    this.baseUrl = kMielBaseUrl,
   });
 
   final Subject subject;
@@ -51,6 +54,8 @@ class ModuleReaderHost extends StatelessWidget {
   final String inPageFindQuery;
   final FocusNode? nativeSearchFocusNode;
   final int findFocusTick;
+  final bool readOnly;
+  final String baseUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -63,6 +68,8 @@ class ModuleReaderHost extends StatelessWidget {
           inPageFindQuery: inPageFindQuery,
           searchFocusNode: nativeSearchFocusNode,
           findFocusTick: findFocusTick,
+          readOnly: readOnly,
+          baseUrl: baseUrl,
         );
       case MielToolKind.portafolio:
         return PortafolioView(
@@ -74,6 +81,8 @@ class ModuleReaderHost extends StatelessWidget {
           onSelectPractice: onSelectPortafolioPractice,
           scrollController: scrollController,
           inPageFindQuery: inPageFindQuery,
+          readOnly: readOnly,
+          baseUrl: baseUrl,
         );
       case MielToolKind.mensajeria:
         return MensajeriaView(
@@ -87,6 +96,8 @@ class ModuleReaderHost extends StatelessWidget {
           inPageFindQuery: inPageFindQuery,
           searchFocusNode: nativeSearchFocusNode,
           findFocusTick: findFocusTick,
+          readOnly: readOnly,
+          baseUrl: baseUrl,
         );
       case MielToolKind.foro:
         return ForoView(
@@ -97,18 +108,24 @@ class ModuleReaderHost extends StatelessWidget {
           inPageFindQuery: inPageFindQuery,
           searchFocusNode: nativeSearchFocusNode,
           findFocusTick: findFocusTick,
+          readOnly: readOnly,
+          baseUrl: baseUrl,
         );
       case MielToolKind.evaluacion:
         return EvaluacionView(
           subject: subject,
           scrollController: scrollController,
           inPageFindQuery: inPageFindQuery,
+          readOnly: readOnly,
+          baseUrl: baseUrl,
         );
       case MielToolKind.encuestas:
         return EncuestasView(
           subject: subject,
           scrollController: scrollController,
           inPageFindQuery: inPageFindQuery,
+          readOnly: readOnly,
+          baseUrl: baseUrl,
         );
       case MielToolKind.autoguia:
       case MielToolKind.chat:
@@ -116,6 +133,8 @@ class ModuleReaderHost extends StatelessWidget {
           subject: subject,
           scrollController: scrollController,
           inPageFindQuery: inPageFindQuery,
+          readOnly: readOnly,
+          baseUrl: baseUrl,
         );
     }
   }

@@ -31,6 +31,8 @@ class MensajeriaView extends ConsumerStatefulWidget {
     this.inPageFindQuery = '',
     this.searchFocusNode,
     this.findFocusTick = 0,
+    this.readOnly = false,
+    this.baseUrl = kMielBaseUrl,
   });
 
   final Subject subject;
@@ -43,6 +45,8 @@ class MensajeriaView extends ConsumerStatefulWidget {
   final String inPageFindQuery;
   final FocusNode? searchFocusNode;
   final int findFocusTick;
+  final bool readOnly;
+  final String baseUrl;
 
   @override
   ConsumerState<MensajeriaView> createState() => _MensajeriaViewState();
@@ -241,7 +245,9 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
         return SingleChildScrollView(
           controller: _effectiveScrollController,
           padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 32),
-          child: widget.sectionIndex == 0 || _inlineComposeMode
+          child:
+              !widget.readOnly &&
+                  (widget.sectionIndex == 0 || _inlineComposeMode)
               ? _buildNuevoMensajeSection(context)
               : _selectedMessage != null
               ? _buildMessageDetailView(context, _selectedMessage!, isCompact)
@@ -393,7 +399,8 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
           const SizedBox(height: 16),
           MielModuleErrorView(
             message: 'No se pudo cargar la bandeja de mensajes: $err',
-            mielWebUrl: '$kMielBaseUrl/mensajeria/entrada/comision/$idComision',
+            mielWebUrl:
+                '${widget.baseUrl}/mensajeria/entrada/comision/$idComision',
             onRetry: () => ref.invalidate(mensajeriaBandejaProvider(boxKey)),
           ),
         ],
@@ -441,7 +448,10 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
   }) {
     return MielModuleHeader(
       title: _boxTitle(box),
-      badgeCount: box == MensajeriaBoxKind.entrada && !_unifiedCrossSubjectMode
+      badgeCount:
+          !widget.readOnly &&
+              box == MensajeriaBoxKind.entrada &&
+              !_unifiedCrossSubjectMode
           ? widget.subject.lastMensajesBadge
           : 0,
       trailing: Wrap(
@@ -471,7 +481,8 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
               ),
             ],
           ],
-          if (box == MensajeriaBoxKind.entrada &&
+          if (!widget.readOnly &&
+              box == MensajeriaBoxKind.entrada &&
               !_unifiedCrossSubjectMode &&
               widget.subject.lastMensajesBadge > 0)
             MielActionButton(
@@ -481,7 +492,7 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
                   ? null
                   : () => _handleMarkAllRead(onRefresh),
             ),
-          if (box == MensajeriaBoxKind.entrada)
+          if (!widget.readOnly && box == MensajeriaBoxKind.entrada)
             MielActionButton(
               label: _unifiedCrossSubjectMode
                   ? 'Solo esta materia'
@@ -509,21 +520,22 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
               }
             },
           ),
-          MielActionButton(
-            label: 'Redactar',
-            icon: Icons.mode_edit,
-            primary: true,
-            onPressed: () {
-              if (widget.onSelectSection != null) {
-                widget.onSelectSection!(0);
-              } else {
-                _updateRouteState(
-                  inlineComposeMode: true,
-                  clearSelectedMessage: true,
-                );
-              }
-            },
-          ),
+          if (!widget.readOnly)
+            MielActionButton(
+              label: 'Redactar',
+              icon: Icons.mode_edit,
+              primary: true,
+              onPressed: () {
+                if (widget.onSelectSection != null) {
+                  widget.onSelectSection!(0);
+                } else {
+                  _updateRouteState(
+                    inlineComposeMode: true,
+                    clearSelectedMessage: true,
+                  );
+                }
+              },
+            ),
         ],
       ),
     );
@@ -1112,8 +1124,8 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
     }
 
     final detailUrl = msg.detailUrl.isNotEmpty
-        ? resolveMielUrl(msg.detailUrl)
-        : '$kMielBaseUrl/mensajeria/verEntrada/comision/${msg.idComision}/mensaje/${msg.idMensaje}';
+        ? resolveMielUrl(msg.detailUrl, baseUrl: widget.baseUrl)
+        : '${widget.baseUrl}/mensajeria/verEntrada/comision/${msg.idComision}/mensaje/${msg.idMensaje}';
 
     final rowWidget = MielHoverRow(
       backgroundColor: isUnread ? palette.unreadBackground : Colors.transparent,
@@ -1259,21 +1271,25 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
                         else
                           const SizedBox.shrink()
                       else if (box == MensajeriaBoxKind.borradores) ...[
-                        Tooltip(
-                          message: 'Eliminar borrador',
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () => _handleDeleteDraft(msg),
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: Icon(
-                                Icons.delete_outline,
-                                size: 19,
-                                color: palette.badgeRed,
+                        if (!widget.readOnly)
+                          Tooltip(
+                            message: 'Eliminar borrador',
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () => _handleDeleteDraft(msg),
+                              child: Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: Icon(
+                                  Icons.delete_outline,
+                                  size: 19,
+                                  color: palette.badgeRed,
+                                ),
                               ),
                             ),
                           ),
-                        ),
+                      ] else if (widget.readOnly) ...[
+                        if (isFavorite)
+                          Icon(Icons.star, size: 19, color: starBlue),
                       ] else ...[
                         Tooltip(
                           message: isFavorite
@@ -1403,23 +1419,30 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
               ),
             ),
             if (msg.isReplied) Icon(Icons.reply, size: 17, color: replyPurple),
-            if (box == MensajeriaBoxKind.borradores)
-              InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => _handleDeleteDraft(msg),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 2,
-                  ),
-                  child: Icon(
-                    Icons.delete_outline,
-                    size: 17,
-                    color: palette.badgeRed,
+            if (box == MensajeriaBoxKind.borradores) ...[
+              if (!widget.readOnly)
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _handleDeleteDraft(msg),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 2,
+                    ),
+                    child: Icon(
+                      Icons.delete_outline,
+                      size: 17,
+                      color: palette.badgeRed,
+                    ),
                   ),
                 ),
-              )
-            else if (box != MensajeriaBoxKind.salida) ...[
+            ] else if (widget.readOnly) ...[
+              if (isFavorite)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Icon(Icons.star, size: 17, color: starBlue),
+                ),
+            ] else if (box != MensajeriaBoxKind.salida) ...[
               InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: () => _toggleFavorite(msg, isFavorite),
@@ -1475,7 +1498,7 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
     );
     final webUrl = summary.detailUrl.isNotEmpty
         ? summary.detailUrl
-        : '$kMielBaseUrl/mensajeria/verEntrada/comision/${summary.idComision}/pag/1/from/entrada/id/${summary.idMensaje}';
+        : '${widget.baseUrl}/mensajeria/verEntrada/comision/${summary.idComision}/pag/1/from/entrada/id/${summary.idMensaje}';
 
     return detailAsync.when(
       loading: () => Column(
@@ -1677,7 +1700,7 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
 
                     const SizedBox(height: 22),
 
-                    if (_showReplyPanel) ...[
+                    if (!widget.readOnly && _showReplyPanel) ...[
                       const SizedBox(height: 20),
                       MensajeriaReplyPanel(
                         detail: detail,
@@ -1700,28 +1723,30 @@ class _MensajeriaViewState extends ConsumerState<MensajeriaView> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        MielActionButton(
-                          label: _showReplyPanel
-                              ? 'Ocultar respuesta'
-                              : 'Responder',
-                          icon: Icons.reply,
-                          primary: true,
-                          onPressed: () => setState(
-                            () => _showReplyPanel = !_showReplyPanel,
+                        if (!widget.readOnly)
+                          MielActionButton(
+                            label: _showReplyPanel
+                                ? 'Ocultar respuesta'
+                                : 'Responder',
+                            icon: Icons.reply,
+                            primary: true,
+                            onPressed: () => setState(
+                              () => _showReplyPanel = !_showReplyPanel,
+                            ),
                           ),
-                        ),
                         MielActionButton(
                           label: 'Abrir en MIeL',
                           icon: Icons.open_in_new,
                           onPressed: () => openMielExternalUrl(webUrl),
                         ),
-                        MielActionButton(
-                          label: 'Reenviar en MIeL',
-                          icon: Icons.forward,
-                          onPressed: () => openMielExternalUrl(
-                            '$kMielBaseUrl/mensajeria/redactar/comision/${detail.idComision}/recibido/${detail.idMensaje}',
+                        if (!widget.readOnly)
+                          MielActionButton(
+                            label: 'Reenviar en MIeL',
+                            icon: Icons.forward,
+                            onPressed: () => openMielExternalUrl(
+                              '${widget.baseUrl}/mensajeria/redactar/comision/${detail.idComision}/recibido/${detail.idMensaje}',
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ],
