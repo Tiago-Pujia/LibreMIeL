@@ -1,10 +1,18 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/models/miel_models.dart';
-import '../../core/network/miel_client.dart' show kMielBaseUrl;
+import '../../core/network/miel_client.dart'
+    show kMielBaseUrl, kMielHistoricoBaseUrl;
 
 /// Secciones principales de alto nivel dentro del shell de LibreMIeL.
-enum BrowserShellSection { home, novedades, ajustes, respaldo, module }
+enum BrowserShellSection {
+  home,
+  novedades,
+  ajustes,
+  respaldo,
+  module,
+  historico,
+}
 
 /// Sub-estado de navegación interna dentro del lector de Mensajería.
 @immutable
@@ -85,11 +93,21 @@ class NavigationHistoryEntry {
     this.mensajeriaState = const MensajeriaViewRouteState(),
     this.portafolioPractice,
     this.novedadesModuleFilter,
+    this.historicoTermId,
     this.scrollOffset = 0.0,
   });
 
   const NavigationHistoryEntry.home({double scrollOffset = 0.0})
     : this(section: BrowserShellSection.home, scrollOffset: scrollOffset);
+
+  const NavigationHistoryEntry.historico({
+    required String termId,
+    double scrollOffset = 0.0,
+  }) : this(
+         section: BrowserShellSection.historico,
+         historicoTermId: termId,
+         scrollOffset: scrollOffset,
+       );
 
   const NavigationHistoryEntry.novedades({
     String? moduleFilter,
@@ -105,10 +123,12 @@ class NavigationHistoryEntry {
 
   const NavigationHistoryEntry.respaldo({
     String? subjectId,
+    String? historicoTermId,
     double scrollOffset = 0.0,
   }) : this(
          section: BrowserShellSection.respaldo,
          subjectId: subjectId,
+         historicoTermId: historicoTermId,
          scrollOffset: scrollOffset,
        );
 
@@ -119,6 +139,7 @@ class NavigationHistoryEntry {
     String? foroTopicId,
     MensajeriaViewRouteState mensajeriaState = const MensajeriaViewRouteState(),
     PortfolioPractice? portafolioPractice,
+    String? historicoTermId,
     double scrollOffset = 0.0,
   }) : this(
          section: BrowserShellSection.module,
@@ -128,6 +149,7 @@ class NavigationHistoryEntry {
          foroTopicId: foroTopicId,
          mensajeriaState: mensajeriaState,
          portafolioPractice: portafolioPractice,
+         historicoTermId: historicoTermId,
          scrollOffset: scrollOffset,
        );
 
@@ -139,20 +161,34 @@ class NavigationHistoryEntry {
   final MensajeriaViewRouteState mensajeriaState;
   final PortfolioPractice? portafolioPractice;
   final String? novedadesModuleFilter;
+  final String? historicoTermId;
   final double scrollOffset;
+
+  bool get isHistorical =>
+      historicoTermId != null && historicoTermId!.trim().isNotEmpty;
+
+  /// URL base correspondiente a esta entrada (`miel.unlam.edu.ar` o `mielhistorico.unlam.edu.ar/{TERM}`).
+  String get effectiveBaseUrl => isHistorical
+      ? '$kMielHistoricoBaseUrl/${historicoTermId!.trim()}'
+      : kMielBaseUrl;
 
   /// Clave lógica determinista sin incluir [scrollOffset], para deduplicar
   /// entradas consecutivas y asociar entradas en el historial.
   String get locationKey {
+    final histPrefix = isHistorical ? 'historico:${historicoTermId!}:' : '';
     switch (section) {
       case BrowserShellSection.home:
         return 'home';
+      case BrowserShellSection.historico:
+        return 'historico:${historicoTermId ?? ''}';
       case BrowserShellSection.novedades:
         return 'novedades:${novedadesModuleFilter ?? 'all'}';
       case BrowserShellSection.ajustes:
         return 'ajustes';
       case BrowserShellSection.respaldo:
-        return subjectId != null ? 'respaldo:$subjectId' : 'respaldo';
+        return subjectId != null
+            ? '${histPrefix}respaldo:$subjectId'
+            : '${histPrefix}respaldo';
       case BrowserShellSection.module:
         final sId = subjectId ?? '0';
         final tName = tool.name;
@@ -161,24 +197,26 @@ class NavigationHistoryEntry {
         final pracKey = portafolioPractice != null
             ? ':prac=${portafolioPractice!.idPractica}'
             : '';
-        return 'module:$sId:$tName:$moduleSectionIndex$foroKey$msgKey$pracKey';
+        return '${histPrefix}module:$sId:$tName:$moduleSectionIndex$foroKey$msgKey$pracKey';
     }
   }
 
   /// Retorna la URL oficial de MIeL correspondiente a esta pantalla para
   /// "Copiar enlace de MIeL" y "Abrir en navegador web".
   String canonicalMielUrl() {
+    final base = effectiveBaseUrl;
     switch (section) {
       case BrowserShellSection.home:
+      case BrowserShellSection.historico:
       case BrowserShellSection.novedades:
       case BrowserShellSection.respaldo:
-        return '$kMielBaseUrl/principal/interno/';
+        return '$base/principal/interno/';
       case BrowserShellSection.ajustes:
         return '$kMielBaseUrl/perfil/datos/';
       case BrowserShellSection.module:
         final sId = subjectId ?? '0';
         if (tool == MielToolKind.foro && foroTopicId != null) {
-          return '$kMielBaseUrl/forov2/mensajes/comision/$sId/tema/$foroTopicId';
+          return '$base/forov2/mensajes/comision/$sId/tema/$foroTopicId';
         }
         if (tool == MielToolKind.mensajeria) {
           if (mensajeriaState.selectedMessage != null) {
@@ -186,12 +224,12 @@ class NavigationHistoryEntry {
             if (msg.detailUrl.isNotEmpty) {
               return msg.detailUrl.startsWith('http')
                   ? msg.detailUrl
-                  : '$kMielBaseUrl${msg.detailUrl.startsWith('/') ? '' : '/'}${msg.detailUrl}';
+                  : '$base${msg.detailUrl.startsWith('/') ? '' : '/'}${msg.detailUrl}';
             }
-            return '$kMielBaseUrl/mensajeria/verEntrada/comision/${msg.idComision}/pag/${mensajeriaState.page}/from/entrada/id/${msg.idMensaje}';
+            return '$base/mensajeria/verEntrada/comision/${msg.idComision}/pag/${mensajeriaState.page}/from/entrada/id/${msg.idMensaje}';
           }
           if (mensajeriaState.inlineComposeMode || moduleSectionIndex == 0) {
-            return '$kMielBaseUrl/mensajeria/redactar/comision/$sId';
+            return '$base/mensajeria/redactar/comision/$sId';
           }
           final boxSegment = switch (moduleSectionIndex) {
             2 => 'salida',
@@ -199,7 +237,7 @@ class NavigationHistoryEntry {
             4 => 'favoritos',
             _ => 'entrada',
           };
-          return '$kMielBaseUrl/mensajeria/$boxSegment/comision/$sId/pag/${mensajeriaState.page}';
+          return '$base/mensajeria/$boxSegment/comision/$sId/pag/${mensajeriaState.page}';
         }
         if (tool == MielToolKind.portafolio) {
           if (portafolioPractice != null) {
@@ -207,9 +245,9 @@ class NavigationHistoryEntry {
             if (p.detailUrl.isNotEmpty) {
               return p.detailUrl.startsWith('http')
                   ? p.detailUrl
-                  : '$kMielBaseUrl${p.detailUrl.startsWith('/') ? '' : '/'}${p.detailUrl}';
+                  : '$base${p.detailUrl.startsWith('/') ? '' : '/'}${p.detailUrl}';
             }
-            return '$kMielBaseUrl/portafolio/entregas/comision/$sId/id/${p.idPractica}';
+            return '$base/portafolio/entregas/comision/$sId/id/${p.idPractica}';
           }
           final sectionSegment = switch (moduleSectionIndex) {
             1 => 'archivosEnviados',
@@ -217,9 +255,9 @@ class NavigationHistoryEntry {
             3 => 'notas',
             _ => 'practicas',
           };
-          return '$kMielBaseUrl/portafolio/$sectionSegment/comision/$sId';
+          return '$base/portafolio/$sectionSegment/comision/$sId';
         }
-        return '$kMielBaseUrl${tool.pathForCommission(sId)}';
+        return '$base${tool.pathForCommission(sId)}';
     }
   }
 
@@ -234,6 +272,8 @@ class NavigationHistoryEntry {
     PortfolioPractice? portafolioPractice,
     bool clearPortafolioPractice = false,
     String? novedadesModuleFilter,
+    String? historicoTermId,
+    bool clearHistoricoTermId = false,
     double? scrollOffset,
   }) {
     return NavigationHistoryEntry(
@@ -248,6 +288,9 @@ class NavigationHistoryEntry {
           : (portafolioPractice ?? this.portafolioPractice),
       novedadesModuleFilter:
           novedadesModuleFilter ?? this.novedadesModuleFilter,
+      historicoTermId: clearHistoricoTermId
+          ? null
+          : (historicoTermId ?? this.historicoTermId),
       scrollOffset: scrollOffset ?? this.scrollOffset,
     );
   }
@@ -265,6 +308,7 @@ class NavigationHistoryEntry {
         other.portafolioPractice?.idPractica ==
             portafolioPractice?.idPractica &&
         other.novedadesModuleFilter == novedadesModuleFilter &&
+        other.historicoTermId == historicoTermId &&
         (other.scrollOffset - scrollOffset).abs() < 0.1;
   }
 
@@ -278,5 +322,6 @@ class NavigationHistoryEntry {
     mensajeriaState,
     portafolioPractice?.idPractica,
     novedadesModuleFilter,
+    historicoTermId,
   );
 }

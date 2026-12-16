@@ -194,7 +194,9 @@ class NavigationHistoryController extends Notifier<NavigationHistoryState> {
   /// o cambio de materias), degrada de forma segura a `home`.
   NavigationHistoryEntry sanitizeAgainstSubjects(List<Subject> subjects) {
     final cur = state.current;
-    if (cur.section == BrowserShellSection.module && cur.subjectId != null) {
+    if (cur.section == BrowserShellSection.module &&
+        !cur.isHistorical &&
+        cur.subjectId != null) {
       final exists = subjects.any((s) => s.idComision == cur.subjectId);
       if (!exists) {
         const homeEntry = NavigationHistoryEntry.home();

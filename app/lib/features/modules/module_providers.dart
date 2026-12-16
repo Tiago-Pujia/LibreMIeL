@@ -11,6 +11,7 @@ import '../../core/models/miel_models.dart';
 import '../../core/network/miel_client.dart';
 import '../../core/network/miel_server_status_classifier.dart';
 import '../../core/parsers/miel_parsers.dart';
+import '../historico/historico_providers.dart';
 import '../navigation/navigation_history_entry.dart';
 
 /// Tipo de bandeja de Mensajería en MIeL.
@@ -56,20 +57,27 @@ void markForceLiveCacheKeys(Iterable<String> keys) {
 }
 
 /// Resultado estructurado de una consulta HTML interactiva indicando si provino
-/// de red en vivo o del caché local offline (Fase 9).
+/// de red en vivo o del caché local offline (Fase 9), y el contexto baseUrl (Fase 13).
 class InteractiveHtmlFetchResult {
   const InteractiveHtmlFetchResult({
     required this.html,
     required this.fromCache,
+    this.baseUrl = kMielBaseUrl,
+    this.historicoTermId,
   });
 
   final String html;
   final bool fromCache;
+  final String baseUrl;
+  final String? historicoTermId;
+
+  bool get isHistorical =>
+      historicoTermId != null && historicoTermId!.isNotEmpty;
 }
 
 /// Ejecuta una consulta HTML interactiva con recuperación automática silenciosa
-/// de sesión (Fase 5) y contingencia/fallback al caché local si MIeL está caído
-/// o no hay conexión a internet (Fase 9), retornando si provino de caché.
+/// de sesión (Fase 5), aislamiento de MIeL Histórico (Fase 13) y contingencia/fallback
+/// al caché local si MIeL está caído o no hay conexión a internet (Fase 9).
 Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
   Ref ref,
   Future<String> Function(MielInteractiveReader reader) fetcher, {
@@ -77,6 +85,19 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
   String idComision = '',
   String module = '',
 }) async {
+  MielHistoricalTerm? historicoTerm;
+  try {
+    historicoTerm = ref.watch(activeHistoricoTermProvider);
+  } catch (_) {}
+  final isHistorical = historicoTerm != null;
+  final effectiveBaseUrl = historicoTerm?.baseUrl ?? kMielBaseUrl;
+  final effectiveCacheKey = (cacheKey != null && isHistorical)
+      ? 'historico:${historicoTerm.termId}:$cacheKey'
+      : cacheKey;
+  final effectiveDbComision = isHistorical
+      ? 'historico:${historicoTerm.termId}:$idComision'
+      : idComision;
+
   var offlineEnabled = false;
   var isAuthenticated = false;
   var maxCacheMb = 100;
@@ -102,48 +123,56 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
     _sessionBfCacheGeneration = sessionGen;
   }
 
-  final isForceLive = cacheKey != null && _forceLiveCacheKeys.remove(cacheKey);
+  final isForceLive =
+      effectiveCacheKey != null &&
+      _forceLiveCacheKeys.remove(effectiveCacheKey);
   final now = DateTime.now();
 
-  if (cacheKey != null && !isForceLive) {
-    final isExpectedBf = _bfCacheExpectedKeys.remove(cacheKey);
-    final inMemoryEntry = _sessionBfHtmlCache[cacheKey];
+  if (effectiveCacheKey != null && !isForceLive) {
+    final isExpectedBf = _bfCacheExpectedKeys.remove(effectiveCacheKey);
+    final inMemoryEntry = _sessionBfHtmlCache[effectiveCacheKey];
     final isFreshInMemory =
         inMemoryEntry != null &&
         now.difference(inMemoryEntry.cachedAt) < _kSessionHtmlCacheTtl;
-    final isServerUnavailable = serverStatus != MielServerStatus.online;
+    final isServerUnavailable =
+        !isHistorical && serverStatus != MielServerStatus.online;
     if (inMemoryEntry != null &&
         (isExpectedBf ||
             isFreshInMemory ||
             (canUseOfflineCache && isServerUnavailable))) {
-      _sessionBfHtmlCache.remove(cacheKey);
-      _sessionBfHtmlCache[cacheKey] = inMemoryEntry;
+      _sessionBfHtmlCache.remove(effectiveCacheKey);
+      _sessionBfHtmlCache[effectiveCacheKey] = inMemoryEntry;
       return InteractiveHtmlFetchResult(
         html: inMemoryEntry.html,
         fromCache: true,
+        baseUrl: effectiveBaseUrl,
+        historicoTermId: historicoTerm?.termId,
       );
     }
   }
 
   void tryReportStatus(MielServerStatus status) {
+    if (isHistorical) return;
     try {
       ref.read(appSessionProvider.notifier).reportServerStatus(status);
     } catch (_) {}
   }
 
   Future<InteractiveHtmlFetchResult?> tryReadOfflineCache() async {
-    if (!canUseOfflineCache || cacheKey == null) return null;
+    if (!canUseOfflineCache || effectiveCacheKey == null) return null;
     final db = ref.read(databaseProvider);
-    final cached = await db.getOfflinePage(cacheKey);
+    final cached = await db.getOfflinePage(effectiveCacheKey);
     if (cached != null && cached.htmlContent.isNotEmpty) {
-      _sessionBfHtmlCache.remove(cacheKey);
-      _sessionBfHtmlCache[cacheKey] = (
+      _sessionBfHtmlCache.remove(effectiveCacheKey);
+      _sessionBfHtmlCache[effectiveCacheKey] = (
         html: cached.htmlContent,
         cachedAt: DateTime.now(),
       );
       return InteractiveHtmlFetchResult(
         html: cached.htmlContent,
         fromCache: true,
+        baseUrl: effectiveBaseUrl,
+        historicoTermId: historicoTerm?.termId,
       );
     }
     return null;
@@ -151,7 +180,8 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
 
   // Si ya sabemos que MIeL o el dispositivo está sin conexión y no es forceLive,
   // servir inmediatamente desde SQLite en lugar de esperar el timeout de red.
-  if (!isForceLive &&
+  if (!isHistorical &&
+      !isForceLive &&
       canUseOfflineCache &&
       serverStatus != MielServerStatus.online) {
     final cached = await tryReadOfflineCache();
@@ -159,7 +189,11 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
   }
 
   try {
-    final reader = await ref.read(mielInteractiveReaderProvider.future);
+    final MielInteractiveReader reader = isHistorical
+        ? ref
+              .read(historicoSessionsProvider.notifier)
+              .readerForTerm(historicoTerm)
+        : await ref.read(mielInteractiveReaderProvider.future);
     var html = await runWithMielRequestPriority(
       MielRequestPriority.high,
       () => fetcher(reader),
@@ -168,7 +202,11 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
     if (isLikelyLoginRedirectHtml(html)) {
       final recovered = await runWithMielRequestPriority(
         MielRequestPriority.high,
-        () => _recoverInteractiveSession(ref, reader),
+        () => isHistorical
+            ? ref
+                  .read(historicoSessionsProvider.notifier)
+                  .recoverSessionIfNeeded(historicoTerm!)
+            : _recoverInteractiveSession(ref, reader),
       );
       if (recovered) {
         html = await runWithMielRequestPriority(
@@ -189,11 +227,14 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
 
     tryReportStatus(MielServerStatus.online);
 
-    if (cacheKey != null &&
+    if (effectiveCacheKey != null &&
         html.isNotEmpty &&
         !isLikelyLoginRedirectHtml(html)) {
-      _sessionBfHtmlCache.remove(cacheKey);
-      _sessionBfHtmlCache[cacheKey] = (html: html, cachedAt: DateTime.now());
+      _sessionBfHtmlCache.remove(effectiveCacheKey);
+      _sessionBfHtmlCache[effectiveCacheKey] = (
+        html: html,
+        cachedAt: DateTime.now(),
+      );
       while (_sessionBfHtmlCache.length > 40) {
         _sessionBfHtmlCache.remove(_sessionBfHtmlCache.keys.first);
       }
@@ -201,7 +242,7 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
 
     // Si el modo offline está activo con sesión autenticada y hay cacheKey, persistir copia local
     if (canUseOfflineCache &&
-        cacheKey != null &&
+        effectiveCacheKey != null &&
         html.isNotEmpty &&
         !isLikelyLoginRedirectHtml(html)) {
       try {
@@ -211,8 +252,8 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
           try {
             final mediaBytes = await mediaService.getTotalCachedMediaBytes();
             await db.putOfflinePage(
-              cacheKey: cacheKey,
-              idComision: idComision,
+              cacheKey: effectiveCacheKey,
+              idComision: effectiveDbComision,
               module: module,
               htmlContent: html,
               maxCacheMb: maxCacheMb,
@@ -223,14 +264,22 @@ Future<InteractiveHtmlFetchResult> fetchInteractiveHtmlResultWithAuth(
       } catch (_) {}
     }
 
-    return InteractiveHtmlFetchResult(html: html, fromCache: false);
+    return InteractiveHtmlFetchResult(
+      html: html,
+      fromCache: false,
+      baseUrl: effectiveBaseUrl,
+      historicoTermId: historicoTerm?.termId,
+    );
   } on MielSessionExpiredException {
     // Si la recuperación falló porque MIeL se cayó o no hay internet, degradar al caché local
     var isOfflineNow = false;
-    try {
-      isOfflineNow =
-          ref.read(appSessionProvider).serverStatus != MielServerStatus.online;
-    } catch (_) {}
+    if (!isHistorical) {
+      try {
+        isOfflineNow =
+            ref.read(appSessionProvider).serverStatus !=
+            MielServerStatus.online;
+      } catch (_) {}
+    }
 
     if (isOfflineNow) {
       final cached = await tryReadOfflineCache();
@@ -424,9 +473,13 @@ final contenidosPageProvider = FutureProvider.autoDispose
         idComision: idComision,
         module: 'contenidos',
       );
-      final page = parseContenidosPageHtml(result.html, idComision);
-      // Solo limpiar el badge local si la consulta llegó efectivamente al servidor de MIeL
-      if (!result.fromCache) {
+      final page = parseContenidosPageHtml(
+        result.html,
+        idComision,
+        baseUrl: result.baseUrl,
+      );
+      // Solo limpiar el badge local si la consulta llegó efectivamente al servidor de MIeL actual
+      if (!result.fromCache && !result.isHistorical) {
         await ref.read(databaseProvider).clearContenidosBadge(idComision);
       }
       return page;
@@ -463,14 +516,18 @@ final contenidosFaqProvider = FutureProvider.autoDispose
 
 final portafolioPracticasProvider = FutureProvider.autoDispose
     .family<List<PortfolioPractice>, String>((ref, idComision) async {
-      final html = await fetchInteractiveHtmlWithAuth(
+      final result = await fetchInteractiveHtmlResultWithAuth(
         ref,
         (r) => r.fetchPortafolioPracticasHtml(idComision),
         cacheKey: 'portafolio:practicas:$idComision',
         idComision: idComision,
         module: 'portafolio',
       );
-      return parsePortafolioPracticasHtml(html, idComision);
+      return parsePortafolioPracticasHtml(
+        result.html,
+        idComision,
+        baseUrl: result.baseUrl,
+      );
     });
 
 final portafolioEntregasDetalleProvider = FutureProvider.autoDispose
@@ -478,7 +535,7 @@ final portafolioEntregasDetalleProvider = FutureProvider.autoDispose
       ref,
       arg,
     ) async {
-      final html = await fetchInteractiveHtmlWithAuth(
+      final result = await fetchInteractiveHtmlResultWithAuth(
         ref,
         (r) => r.fetchPortafolioEntregasHtml(arg.idComision, arg.idPractica),
         cacheKey: 'portafolio:entregas:${arg.idComision}:${arg.idPractica}',
@@ -486,46 +543,50 @@ final portafolioEntregasDetalleProvider = FutureProvider.autoDispose
         module: 'portafolio',
       );
       return parsePortafolioEntregasDetalleHtml(
-        html,
+        result.html,
         arg.idComision,
         arg.idPractica,
+        baseUrl: result.baseUrl,
       );
     });
 
 final portafolioArchivosEnviadosProvider = FutureProvider.autoDispose
     .family<List<PortfolioSentFile>, String>((ref, idComision) async {
-      final html = await fetchInteractiveHtmlWithAuth(
+      final result = await fetchInteractiveHtmlResultWithAuth(
         ref,
         (r) => r.fetchPortafolioArchivosEnviadosHtml(idComision),
         cacheKey: 'portafolio:archivos:$idComision',
         idComision: idComision,
         module: 'portafolio',
       );
-      return parsePortafolioArchivosEnviadosHtml(html);
+      return parsePortafolioArchivosEnviadosHtml(
+        result.html,
+        baseUrl: result.baseUrl,
+      );
     });
 
 final portafolioGruposProvider = FutureProvider.autoDispose
     .family<List<PortfolioGroup>, String>((ref, idComision) async {
-      final html = await fetchInteractiveHtmlWithAuth(
+      final result = await fetchInteractiveHtmlResultWithAuth(
         ref,
         (r) => r.fetchPortafolioGruposHtml(idComision),
         cacheKey: 'portafolio:grupos:$idComision',
         idComision: idComision,
         module: 'portafolio',
       );
-      return parsePortafolioGruposHtml(html);
+      return parsePortafolioGruposHtml(result.html, baseUrl: result.baseUrl);
     });
 
 final portafolioNotasProvider = FutureProvider.autoDispose
     .family<PortfolioGradesData, String>((ref, idComision) async {
-      final html = await fetchInteractiveHtmlWithAuth(
+      final result = await fetchInteractiveHtmlResultWithAuth(
         ref,
         (r) => r.fetchPortafolioNotasHtml(idComision),
         cacheKey: 'portafolio:notas:$idComision',
         idComision: idComision,
         module: 'portafolio',
       );
-      return parsePortafolioNotasHtml(html);
+      return parsePortafolioNotasHtml(result.html, baseUrl: result.baseUrl);
     });
 
 final portafolioCompetenciasProvider = FutureProvider.autoDispose
@@ -547,7 +608,7 @@ final mensajeriaBandejaProvider = FutureProvider.autoDispose
       MessageBoxPageData,
       ({String idComision, MensajeriaBoxKind box, int page})
     >((ref, arg) async {
-      final html = await fetchInteractiveHtmlWithAuth(
+      final result = await fetchInteractiveHtmlResultWithAuth(
         ref,
         (r) {
           switch (arg.box) {
@@ -578,9 +639,10 @@ final mensajeriaBandejaProvider = FutureProvider.autoDispose
         module: 'mensajeria',
       );
       return parseMensajeriaBandejaHtml(
-        html,
+        result.html,
         arg.idComision,
         isOutbox: arg.box == MensajeriaBoxKind.salida,
+        baseUrl: result.baseUrl,
       );
     });
 
@@ -639,8 +701,9 @@ final mensajeriaDetalleProvider = FutureProvider.autoDispose
         result.html,
         arg.idComision,
         arg.idMensaje,
+        baseUrl: result.baseUrl,
       );
-      if (arg.wasUnread && !result.fromCache) {
+      if (arg.wasUnread && !result.fromCache && !result.isHistorical) {
         await ref.read(databaseProvider).decrementMensajesBadge(arg.idComision);
       }
       return detail;
@@ -665,14 +728,18 @@ final mensajeriaDestinatariosProvider = FutureProvider.autoDispose
 
 final foroTemasProvider = FutureProvider.autoDispose
     .family<List<ForumTopicSummary>, String>((ref, idComision) async {
-      final html = await fetchInteractiveHtmlWithAuth(
+      final result = await fetchInteractiveHtmlResultWithAuth(
         ref,
         (r) => r.fetchForoTemasHtml(idComision),
         cacheKey: 'foro:temas:$idComision',
         idComision: idComision,
         module: 'forov2',
       );
-      return parseForoTemasHtml(html, idComision);
+      return parseForoTemasHtml(
+        result.html,
+        idComision,
+        baseUrl: result.baseUrl,
+      );
     });
 
 final foroMensajesProvider = FutureProvider.autoDispose
@@ -691,8 +758,9 @@ final foroMensajesProvider = FutureProvider.autoDispose
         result.html,
         arg.idComision,
         arg.idTema,
+        baseUrl: result.baseUrl,
       );
-      if (arg.unreadBadge > 0 && !result.fromCache) {
+      if (arg.unreadBadge > 0 && !result.fromCache && !result.isHistorical) {
         await ref
             .read(databaseProvider)
             .decrementForoBadge(arg.idComision, arg.unreadBadge);
@@ -716,26 +784,34 @@ final evaluacionesListProvider = FutureProvider.autoDispose
 
 final encuestasListProvider = FutureProvider.autoDispose
     .family<List<SurveyItem>, String>((ref, idComision) async {
-      final html = await fetchInteractiveHtmlWithAuth(
+      final result = await fetchInteractiveHtmlResultWithAuth(
         ref,
         (r) => r.fetchEncuestasHtml(idComision),
         cacheKey: 'encuestas:$idComision',
         idComision: idComision,
         module: 'encuestas',
       );
-      return parseEncuestasHtml(html, idComision);
+      return parseEncuestasHtml(
+        result.html,
+        idComision,
+        baseUrl: result.baseUrl,
+      );
     });
 
 final autoguiaListProvider = FutureProvider.autoDispose
     .family<List<AutoguiaModule>, String>((ref, idComision) async {
-      final html = await fetchInteractiveHtmlWithAuth(
+      final result = await fetchInteractiveHtmlResultWithAuth(
         ref,
         (r) => r.fetchAutoguiaHtml(idComision),
         cacheKey: 'autoguia:$idComision',
         idComision: idComision,
         module: 'autoguia',
       );
-      return parseAutoguiaHtml(html, idComision);
+      return parseAutoguiaHtml(
+        result.html,
+        idComision,
+        baseUrl: result.baseUrl,
+      );
     });
 
 // --- Caché en memoria y disco para imágenes autenticadas de Foros y perfiles ---
@@ -773,7 +849,20 @@ final authenticatedImageBytesProvider = FutureProvider.autoDispose
       }
 
       try {
-        final reader = await ref.read(mielInteractiveReaderProvider.future);
+        final urlUri = Uri.tryParse(url);
+        final isHistoricoHost =
+            urlUri?.host.toLowerCase() == 'mielhistorico.unlam.edu.ar';
+        String? historicoTermId = extractHistoricoTermIdFromUrl(url);
+        if (historicoTermId == null && isHistoricoHost) {
+          try {
+            historicoTermId = ref.read(activeHistoricoTermIdProvider);
+          } catch (_) {}
+        }
+        final MielInteractiveReader reader = historicoTermId != null
+            ? ref
+                  .read(historicoSessionsProvider.notifier)
+                  .readerForTermId(historicoTermId)
+            : await ref.read(mielInteractiveReaderProvider.future);
         final bytes = await reader.downloadAuthenticatedBytes(url);
         if (_authenticatedImageCacheGeneration != sessionGen) {
           return bytes;
@@ -823,6 +912,18 @@ void invalidateRouteProviders(
     return;
   }
 
+  if (entry.section == BrowserShellSection.historico) {
+    final term = ref.read(activeHistoricoTermProvider);
+    if (term != null) {
+      unawaited(
+        ref
+            .read(historicoSessionsProvider.notifier)
+            .loadTerm(term, forceRefresh: true),
+      );
+    }
+    return;
+  }
+
   if (entry.section == BrowserShellSection.ajustes ||
       entry.section == BrowserShellSection.respaldo ||
       entry.subjectId == null ||
@@ -831,11 +932,15 @@ void invalidateRouteProviders(
   }
 
   final sId = entry.subjectId!;
+  final keyPrefix = entry.isHistorical
+      ? 'historico:${entry.historicoTermId!}:'
+      : '';
 
   void evict(String key) {
-    _sessionBfHtmlCache.remove(key);
+    final fullKey = '$keyPrefix$key';
+    _sessionBfHtmlCache.remove(fullKey);
     if (forceLive) {
-      markForceLiveCacheKeys([key]);
+      markForceLiveCacheKeys([fullKey]);
     }
   }
 

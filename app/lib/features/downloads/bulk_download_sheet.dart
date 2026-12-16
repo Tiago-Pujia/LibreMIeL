@@ -8,9 +8,12 @@ import 'package:path/path.dart' as p;
 
 import '../../app/app_providers.dart';
 import '../../core/downloads/bulk_download_manager.dart';
+import '../../core/models/miel_models.dart';
+import '../../core/network/miel_client.dart';
 import '../../core/storage/app_database.dart';
 import '../../core/theme/miel_theme.dart';
 import '../../platform/file_download_service.dart';
+import '../historico/historico_providers.dart';
 import '../modules/widgets/module_state_views.dart';
 
 /// Abre el respaldo offline en diálogo amplio (compatibilidad para invocaciones
@@ -65,13 +68,18 @@ class BulkDownloadScreen extends ConsumerStatefulWidget {
   const BulkDownloadScreen({
     super.key,
     this.initialSubjectId,
+    this.historicoTermId,
     this.scrollController,
     this.onClose,
   });
 
   final String? initialSubjectId;
+  final String? historicoTermId;
   final ScrollController? scrollController;
   final VoidCallback? onClose;
+
+  bool get isHistorical =>
+      historicoTermId != null && historicoTermId!.trim().isNotEmpty;
 
   @override
   ConsumerState<BulkDownloadScreen> createState() => _BulkDownloadScreenState();
@@ -106,10 +114,14 @@ class _BulkDownloadScreenState extends ConsumerState<BulkDownloadScreen> {
   @override
   void didUpdateWidget(covariant BulkDownloadScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialSubjectId != widget.initialSubjectId &&
+    if ((oldWidget.initialSubjectId != widget.initialSubjectId ||
+            oldWidget.historicoTermId != widget.historicoTermId) &&
         !_progress.isRunning) {
       _selectionInitialized = false;
       _selectedCommissionIds.clear();
+      if (oldWidget.historicoTermId != widget.historicoTermId) {
+        _initDefaultDestination();
+      }
     }
   }
 
@@ -131,7 +143,16 @@ class _BulkDownloadScreenState extends ConsumerState<BulkDownloadScreen> {
     try {
       const downloadService = FileDownloadService();
       final defaultDir = await downloadService.resolveDownloadsDirectory();
-      final target = Directory(p.join(defaultDir.path, 'Respaldos'));
+      final target = widget.isHistorical
+          ? Directory(
+              p.join(
+                defaultDir.path,
+                'Respaldos',
+                'Historico',
+                widget.historicoTermId!.trim(),
+              ),
+            )
+          : Directory(p.join(defaultDir.path, 'Respaldos'));
       if (mounted) {
         setState(() {
           _destinationPath = target.path;
@@ -140,7 +161,9 @@ class _BulkDownloadScreenState extends ConsumerState<BulkDownloadScreen> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _destinationPath = 'Respaldos';
+          _destinationPath = widget.isHistorical
+              ? p.join('Respaldos', 'Historico', widget.historicoTermId!.trim())
+              : 'Respaldos';
         });
       }
     }
@@ -188,7 +211,11 @@ class _BulkDownloadScreenState extends ConsumerState<BulkDownloadScreen> {
       return;
     }
 
-    final client = await ref.read(mielInteractiveReaderProvider.future);
+    final termId = widget.historicoTermId?.trim();
+    final isHistorical = termId != null && termId.isNotEmpty;
+    final MielInteractiveReader client = isHistorical
+        ? ref.read(historicoSessionsProvider.notifier).readerForTermId(termId)
+        : await ref.read(mielInteractiveReaderProvider.future);
     final database = ref.read(databaseProvider);
 
     await _progressSub?.cancel();
@@ -198,9 +225,24 @@ class _BulkDownloadScreenState extends ConsumerState<BulkDownloadScreen> {
       client: client,
       database: database,
       ensureActiveSession: () async {
-        await ref
-            .read(appSessionProvider.notifier)
-            .ensureActiveSession(forceRelogin: true);
+        if (isHistorical) {
+          final term =
+              ref.read(activeHistoricoTermProvider) ??
+              MielHistoricalTerm(
+                termId: termId,
+                label: termId,
+                shortLabel: termId,
+                groupTitle: 'MIeL Histórico',
+                baseUrl: '$kMielHistoricoBaseUrl/$termId',
+              );
+          await ref
+              .read(historicoSessionsProvider.notifier)
+              .recoverSessionIfNeeded(term);
+        } else {
+          await ref
+              .read(appSessionProvider.notifier)
+              .ensureActiveSession(forceRelogin: true);
+        }
       },
     );
 
@@ -222,6 +264,8 @@ class _BulkDownloadScreenState extends ConsumerState<BulkDownloadScreen> {
       exportHtml: _exportHtml,
       downloadForumAttachments: _downloadForumAttachments,
       incremental: _incremental,
+      historicoTermId: termId,
+      baseUrl: isHistorical ? '$kMielHistoricoBaseUrl/$termId' : kMielBaseUrl,
     );
 
     await _manager!.start(options);
@@ -256,8 +300,16 @@ class _BulkDownloadScreenState extends ConsumerState<BulkDownloadScreen> {
   @override
   Widget build(BuildContext context) {
     final palette = MielPalette.of(context);
-    final subjectsAsync = ref.watch(subjectsStreamProvider);
-    final allSubjects = subjectsAsync.value ?? const <Subject>[];
+    final List<Subject> allSubjects;
+    if (widget.isHistorical) {
+      final histState = ref.watch(
+        historicoTermStateProvider(widget.historicoTermId!.trim()),
+      );
+      allSubjects = histState?.subjects ?? const <Subject>[];
+    } else {
+      final subjectsAsync = ref.watch(subjectsStreamProvider);
+      allSubjects = subjectsAsync.value ?? const <Subject>[];
+    }
     _ensureInitialSelection(allSubjects);
 
     final validSelectedCount = allSubjects
@@ -395,12 +447,16 @@ class _BulkDownloadScreenState extends ConsumerState<BulkDownloadScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Respaldo offline',
+          widget.isHistorical
+              ? 'Respaldo offline · ${widget.historicoTermId}'
+              : 'Respaldo offline',
           style: Theme.of(context).textTheme.headlineLarge,
         ),
         const SizedBox(height: 4),
         Text(
-          'Descargá archivos de cátedra y foros completos de MIeL en una carpeta local organizada.',
+          widget.isHistorical
+              ? 'Descargá apuntes y foros del período histórico ${widget.historicoTermId} en una subcarpeta dedicada sin mezclar con tu cursada actual.'
+              : 'Descargá archivos de cátedra y foros completos de MIeL en una carpeta local organizada.',
           style: TextStyle(fontSize: 13.5, color: palette.textSecondary),
         ),
       ],
